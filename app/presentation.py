@@ -22,6 +22,8 @@ CSS = r"""
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 :root {
   --ua-forest: #215B45;
+  --ua-page-width: 1480px;
+  --ua-page-gutter: clamp(1rem, 3.25vw, 2.75rem);
   --ua-forest-deep: #174333;
   --ua-ink: #212A27;
   --ua-muted: #5E6E66;
@@ -39,20 +41,30 @@ button, input, textarea, select, label {
 /* The native Streamlit toolbar floats above the content. Keep the masthead
    below its reserved height; otherwise top halves of nav labels get clipped. */
 .block-container, [data-testid="stMainBlockContainer"] {
-  max-width: 1320px !important;
+  max-width: var(--ua-page-width) !important;
+  width: calc(100% - var(--ua-page-gutter) - var(--ua-page-gutter)) !important;
+  margin-inline: auto !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
   padding-top: 4.55rem !important;
   padding-bottom: 3.1rem !important;
   overflow: visible !important;
 }
-[data-testid="stHeader"] {background:rgba(255,255,255,.97) !important;}
+/* The app has its own fixed masthead. In demo mode hide Streamlit's
+   redundant native chrome; client.toolbarMode=minimal handles Deploy. */
+[data-testid="stHeader"], [data-testid="stToolbar"],
+[data-testid="stDecoration"], #MainMenu {
+  display:none !important;
+}
+[data-testid="stMain"] {background:#fff !important;}
 [data-testid="stMarkdownContainer"] p,
 [data-testid="stMarkdownContainer"] li {
-  font-size:.955rem;
+  font-size:.985rem;
   color:var(--ua-ink);
   line-height:1.72;
 }
 [data-testid="stCaptionContainer"] p, .stCaptionContainer p, small {
-  color:var(--ua-muted) !important; font-size:.81rem !important;
+  color:#52655B !important; font-size:.91rem !important; font-weight:500 !important; line-height:1.6 !important;
 }
 h1,h2,h3,h4 {
   font-family:var(--ua-heading) !important;
@@ -68,15 +80,15 @@ h3 {font-size:1.22rem !important;line-height:1.4 !important;font-weight:650 !imp
    keyed header to the viewport and reserves layout space below it. */
 .st-key-ua_site_header {
   position: fixed !important;
-  top: 3.45rem !important;  /* beneath Streamlit's native Deploy/menu toolbar */
+  top: 0 !important;  /* native toolbar is hidden in presentation mode */
   left: 50% !important;
   transform: translateX(-50%) !important;
-  width: min(1320px, calc(100vw - 3rem)) !important;
-  max-width: 1320px !important;
+  width: min(var(--ua-page-width), calc(100vw - var(--ua-page-gutter) - var(--ua-page-gutter))) !important;
+  max-width: var(--ua-page-width) !important;
   box-sizing: border-box !important;
   z-index: 998 !important;
   background: rgba(255,255,255,.985) !important;
-  padding: .45rem .65rem .55rem !important;
+  padding: .75rem 0 .7rem !important;
   border-bottom: 1px solid var(--ua-line);
   margin: 0 !important;
   overflow: visible !important;
@@ -84,7 +96,7 @@ h3 {font-size:1.22rem !important;line-height:1.4 !important;font-weight:650 !imp
 }
 /* Compensate for the fixed masthead without shifting content while scrolling. */
 .block-container, [data-testid="stMainBlockContainer"] {
-  padding-top: 10.2rem !important;
+  padding-top: 7.55rem !important;
 }
 .st-key-ua_site_header [data-testid="stHorizontalBlock"],
 .st-key-ua_site_header [data-testid="column"] {overflow:visible !important;}
@@ -94,8 +106,8 @@ h3 {font-size:1.22rem !important;line-height:1.4 !important;font-weight:650 !imp
 .ua-brand-wordmark strong {font-family:var(--ua-heading);color:var(--ua-ink);font-size:.99rem;font-weight:800;letter-spacing:-.06em;white-space:nowrap;}
 .ua-brand-wordmark small {color:var(--ua-muted);font-family:var(--ua-body);font-size:.62rem !important;font-weight:500;letter-spacing:0;white-space:nowrap;}
 .ua-header-status {display:flex;justify-content:flex-end;align-items:center;gap:.48rem;min-height:2.75rem;
-  font-size:.69rem;font-weight:600;color:var(--ua-muted);white-space:nowrap;}
-.ua-header-status b {font-weight:400;color:#A9B6AF;}
+  font-size:.8rem;font-weight:600;color:#53675C;white-space:nowrap;}
+.ua-header-status b {font-weight:400;color:#84978B;}
 .ua-status-dot {width:7px;height:7px;flex:none;border-radius:50%;background:var(--ua-forest);}
 .st-key-ua_site_header [data-testid="stButton"] button {
   display:flex!important;align-items:center!important;justify-content:center!important;
@@ -141,8 +153,8 @@ button:focus-visible, a:focus-visible {
 .ua-hero-title .ua-title-line {display:block;}
 .ua-hero-title .ua-title-accent {color:var(--ua-forest);}
 .ua-deck {
-  max-width:760px;margin:0;
-  color:var(--ua-muted) !important;font-size:.96rem;
+  max-width:840px;margin:0;
+  color:#4F6258 !important;font-size:1rem;
   line-height:1.65;
 }
 /* The two-column report opening seen in the original visual mockups. */
@@ -173,14 +185,6 @@ button:focus-visible, a:focus-visible {
   margin:1.8rem 0 .75rem;}
 .ua-aside-note h3 {font-size:1.09rem!important;line-height:1.4;margin:.2rem 0 .9rem;}
 .ua-aside-note p {font-size:.86rem;line-height:1.75;color:var(--ua-muted);margin:0 0 .85rem;}
-.ua-forecast-result {background:#EFF7F1;border:1px solid #D9E7DC;border-radius:7px;
-  padding:1rem 1.2rem;margin-top:1.15rem;}
-.ua-forecast-result .ua-result-kicker {font-size:.73rem;font-weight:700;color:var(--ua-muted);letter-spacing:.05em;}
-.ua-forecast-result .ua-result-number {font-family:var(--ua-heading);font-size:2.65rem;
-  font-weight:800;color:var(--ua-forest);letter-spacing:-.06em;line-height:1.4;}
-.ua-forecast-result .ua-result-number small {font-family:var(--ua-body);font-size:.82rem;
-  letter-spacing:0;font-weight:500;color:var(--ua-muted);}
-.ua-forecast-result .ua-result-level {font-size:.86rem;color:var(--ua-ink);font-weight:650;}
 .ua-section-rule {height:1px;background:var(--ua-line);margin:1.15rem 0;}
 /* Inputs: modest radius, crisp borders, consistent green accents. */
 [data-testid="stTextInput"] input, [data-testid="stSelectbox"] > div > div,
@@ -217,6 +221,17 @@ button:focus-visible, a:focus-visible {
    not st.segmented_control's version-dependent red active/outline styles. */
 .st-key-ua_prediction_mode_group {max-width: 372px !important;}
 .st-key-ua_insights_split_group {max-width: 214px !important;}
+.st-key-ua_prediction_model_group {max-width: 690px !important;margin-bottom:1rem;}
+.st-key-ua_prediction_model_group [data-testid="stHorizontalBlock"] {gap:.25rem !important;}
+.st-key-ua_prediction_model_group [data-testid="stButton"] button {
+  min-height:2.38rem!important;padding:.48rem .65rem!important;border:0!important;
+  border-radius:5px!important;box-shadow:none!important;background:#EDF2EE!important;
+  color:var(--ua-forest-deep)!important;font-size:.86rem!important;font-weight:600!important;
+}
+.st-key-ua_prediction_model_group [data-testid="stButton"] button:hover {background:#E1E9E3!important;}
+.st-key-ua_prediction_model_group [data-testid="stButton"] button:focus-visible {
+  outline:2px solid #779B87!important;outline-offset:2px!important;
+}
 .st-key-ua_prediction_mode_group [data-testid="stHorizontalBlock"],
 .st-key-ua_insights_split_group [data-testid="stHorizontalBlock"] {
   gap: .25rem !important;
@@ -306,10 +321,65 @@ button:focus-visible, a:focus-visible {
 }
 [data-testid="stMetricLabel"] {color:var(--ua-muted);}
 .ua-chart-heading {font-family:var(--ua-heading);color:var(--ua-ink);
-  font-weight:700;font-size:1.07rem;line-height:1.4;letter-spacing:-.022em;
+  font-weight:700;font-size:1.11rem;line-height:1.4;letter-spacing:-.022em;
   margin:1rem 0 .28rem;}
 .ua-footer {color:var(--ua-muted);border-top:1px solid var(--ua-line);
   margin-top:2.6rem;padding-top:1rem;font-size:.72rem;line-height:1.65;}
+/* Gentle but legible metadata for station, date range and chart sources. */
+.ua-record-meta {
+  color:#4B6256 !important;
+  font-size:.91rem !important;
+  font-weight:550 !important;
+  line-height:1.65 !important;
+  font-variant-numeric:tabular-nums;
+  margin:.3rem 0 .82rem;
+}
+.ua-hint {
+  color:#52675D;
+  font-size:.91rem;
+  line-height:1.62;
+  margin:.15rem 0 .65rem;
+}
+/* Frameless Streamlit expanders: a text-led section header and a native table,
+   not a rounded box inside another rounded box. Native toggle keeps its state
+   without a full app rerun; do not replace with st.button. */
+.st-key-ua_features_fullwidth [data-testid="stExpander"],
+.st-key-ua_research_info [data-testid="stExpander"],
+.st-key-ua_features_fullwidth [data-testid="stExpander"] details,
+.st-key-ua_research_info [data-testid="stExpander"] details {
+  border:0 !important;
+  box-shadow:none !important;
+  background:transparent !important;
+  border-radius:0 !important;
+}
+.st-key-ua_features_fullwidth [data-testid="stExpander"] summary,
+.st-key-ua_research_info [data-testid="stExpander"] summary {
+  padding:.75rem 0 !important;
+  border-top:1px solid var(--ua-line) !important;
+  background:#fff !important;
+  color:var(--ua-forest-deep) !important;
+  font-size:1rem !important;
+  font-weight:700 !important;
+  border-radius:0 !important;
+}
+.st-key-ua_features_fullwidth [data-testid="stExpander"] summary:hover,
+.st-key-ua_research_info [data-testid="stExpander"] summary:hover {
+  background:#F8FAF8 !important;
+}
+.st-key-ua_features_fullwidth [data-testid="stExpanderDetails"],
+.st-key-ua_research_info [data-testid="stExpanderDetails"],
+.st-key-ua_features_fullwidth [data-testid="stExpander"] [data-testid="stVerticalBlock"],
+.st-key-ua_research_info [data-testid="stExpander"] [data-testid="stVerticalBlock"] {
+  padding-left:0 !important;
+  padding-right:0 !important;
+  background:transparent !important;
+}
+.st-key-ua_features_fullwidth .ua-table-wrap {margin:.3rem 0 .6rem;}
+.st-key-ua_features_fullwidth .ua-table tbody td {font-size:.93rem;}
+.st-key-ua_features_fullwidth .ua-table-note {font-size:.89rem;color:#52675D;}
+/* Summary table notes are readable, without repeating implementation details. */
+.ua-table-note {font-size:.88rem;color:#52675D;}
+
 @media (max-width: 1120px) {
   .st-key-ua_site_header [data-testid="stHorizontalBlock"] {flex-wrap:wrap;row-gap:.14rem;}
   .st-key-ua_site_header [data-testid="column"] {flex:1 1 auto!important;min-width:max-content!important;}
@@ -319,19 +389,20 @@ button:focus-visible, a:focus-visible {
   .ua-lead-grid .ua-hero-title {font-size:clamp(2.15rem,4vw,3rem);}
 }
 @media (min-width:741px) and (max-width:1120px) {
-  .block-container, [data-testid="stMainBlockContainer"] {padding-top:12rem!important;}
+  .block-container, [data-testid="stMainBlockContainer"] {padding-top:9.1rem!important;}
 }
 @media (min-width: 1121px) {
   .ua-hero-title .ua-title-line {white-space:nowrap;}
 }
 @media (max-width:740px) {
   .block-container,[data-testid="stMainBlockContainer"] {
-    padding:12.2rem 1rem 2.1rem!important;
+    padding:9.25rem 0 2.1rem!important;
+    width:calc(100% - 2rem)!important;
   }
   .st-key-ua_site_header {
-    top:3.35rem!important;
+    top:0!important;
     width:calc(100vw - 2rem)!important;
-    padding:.45rem .5rem!important;
+    padding:.5rem 0!important;
   }
   .st-key-ua_site_header [data-testid="stButton"] button {font-size:.76rem!important;}
   .ua-brand-wordmark strong {font-size:.91rem;}
@@ -346,6 +417,93 @@ button:focus-visible, a:focus-visible {
   .ua-fact+.ua-fact {border-left:0;padding-left:0;}
   .ua-table {min-width:420px;}
 }
+
+/* Phase 2 editorial polish: results are one readable report strip, not stacked cards. */
+.ua-results {
+  margin:1.15rem 0 0;
+  padding:1rem 0 .4rem;
+  border-top:2px solid var(--ua-forest);
+  background:#fff;
+}
+.ua-result-heading {
+  display:flex;align-items:baseline;justify-content:space-between;
+  gap:1rem;padding:.1rem 0 1rem;
+}
+.ua-result-heading h2 {
+  margin:0!important;color:var(--ua-ink)!important;
+  font-family:var(--ua-heading);font-size:1.35rem!important;
+  font-weight:750!important;letter-spacing:-.03em;
+}
+.ua-result-heading>span {color:#52665A;font-size:.9rem;font-weight:550;white-space:nowrap;}
+.ua-result-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;}
+.ua-result-grid-2 {grid-template-columns:repeat(2,minmax(0,1fr));}
+.ua-result-stat {min-width:0;padding:.35rem 1.45rem 1.05rem .1rem;}
+.ua-result-stat+.ua-result-stat {border-left:1px solid var(--ua-line);padding-left:1.45rem;}
+.ua-result-name {font-size:.83rem;font-weight:750;letter-spacing:.025em;color:var(--ua-ink);margin-bottom:.42rem;}
+.ua-result-value {
+  font-family:var(--ua-heading);color:var(--ua-forest-deep);
+  font-weight:800;font-size:clamp(2rem,3vw,3.05rem);
+  letter-spacing:-.055em;line-height:1.2;font-variant-numeric:tabular-nums;
+}
+.ua-result-value span {font-family:var(--ua-body);font-size:.82rem;font-weight:550;
+  letter-spacing:0;color:#53685C;margin-left:.35rem;white-space:nowrap;}
+.ua-result-actual .ua-result-value {color:var(--ua-ink);}
+.ua-result-secondary {margin:.55rem 0 .5rem;font-size:.9rem;color:#506258;line-height:1.58;}
+.ua-result-secondary strong {color:var(--ua-ink);font-weight:700;}
+.ua-result-aqi {display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap;
+  margin-top:.8rem;padding-top:.68rem;border-top:1px solid #EBF0EB;font-size:.85rem;line-height:1.5;}
+.ua-result-aqi>span:first-child {color:#53645A;font-weight:600;}
+.ua-result-aqi strong {font-size:1.22rem;color:var(--ua-forest);font-weight:800;}
+.ua-result-aqi .ua-result-level {color:var(--ua-ink);font-weight:650;}
+.ua-result-aqi-missing strong {font-size:.96rem;}
+.ua-result-aqi-quiet {color:#53665C;font-size:.8rem;}
+.ua-advice {border-top:1px solid var(--ua-line);padding:1rem 0 .8rem;margin:1rem 0 1.15rem;}
+.ua-advice>h3 {font-size:1.16rem!important;margin:0 0 .65rem;font-weight:750!important;}
+.ua-advice-group+.ua-advice-group {border-top:1px solid var(--ua-line);margin-top:.9rem;padding-top:.9rem;}
+.ua-advice-context {font-size:.84rem;color:#475E52;font-weight:650;margin:0 0 .7rem;}
+.ua-advice-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem;}
+.ua-advice-grid h4 {font-family:var(--ua-body)!important;font-size:.85rem!important;
+  font-weight:750!important;letter-spacing:0!important;margin:0 0 .3rem;color:var(--ua-ink)!important;}
+.ua-advice-grid p {font-size:.93rem!important;line-height:1.66!important;color:#405249!important;margin:0 0 .4rem!important;}
+/* Source notes and metadata should be secondary, never barely legible. */
+[data-testid="stCaptionContainer"] p, .stCaptionContainer p, small {
+  font-size:.94rem!important;line-height:1.62!important;color:#4B5E53!important;font-weight:500!important;
+}
+.ua-hint {font-size:.94rem!important;color:#4B5E53!important;line-height:1.66!important;}
+.ua-table-note {font-size:.92rem!important;color:#506359!important;line-height:1.6;}
+.ua-aside-note p {font-size:.93rem!important;color:#4B5E53!important;}
+/* Simplify method and research expander: journal-style section, no framed card. */
+.st-key-ua_methodology [data-testid="stExpander"],
+.st-key-ua_methodology [data-testid="stExpander"] details,
+.st-key-ua_methodology [data-testid="stExpander"] summary {
+  border-radius:0!important;box-shadow:none!important;background:#fff!important;
+}
+.st-key-ua_methodology [data-testid="stExpander"],
+.st-key-ua_methodology [data-testid="stExpander"] details {border:0!important;}
+.st-key-ua_methodology [data-testid="stExpander"] summary {
+  border-top:1px solid var(--ua-line)!important;padding:.85rem 0!important;
+  color:var(--ua-forest-deep)!important;font-weight:700!important;
+}
+.st-key-ua_methodology [data-testid="stExpanderDetails"] {padding-left:0!important;padding-right:0!important;}
+@media(max-width:900px) {
+  .ua-result-grid,.ua-result-grid-2 {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .ua-result-grid-3 .ua-result-stat:last-child {grid-column:1 / -1;border-left:0;
+    border-top:1px solid var(--ua-line);margin-top:.4rem;padding:.85rem 0 0;}
+  .ua-advice-grid {gap:1.2rem;}
+}
+@media(max-width:640px) {
+  .ua-result-grid,.ua-result-grid-2 {grid-template-columns:1fr;}
+  .ua-result-stat+.ua-result-stat,.ua-result-grid-3 .ua-result-stat:last-child {
+    grid-column:auto;border-left:0;border-top:1px solid var(--ua-line);
+    margin-top:.4rem;padding:.85rem 0 .7rem;
+  }
+  .ua-result-heading {display:block;}
+  .ua-result-heading>span {display:block;margin-top:.38rem;}
+  .ua-result-stat {padding:.35rem 0 .8rem;}
+  .ua-result-value {font-size:2.4rem;}
+  .ua-advice-grid {grid-template-columns:1fr;gap:.6rem;}
+}
+
 </style>
 """
 
@@ -499,4 +657,26 @@ def series_chart(frame: pd.DataFrame, columns: dict[str, str]) -> go.Figure:
                 name=label, mode="lines", connectgaps=False,
             ))
     fig.update_layout(xaxis_title="Giờ Việt Nam · UTC+7")
+    return fig
+
+
+def temporal_heatmap_chart(table: pd.DataFrame) -> go.Figure:
+    """Gray missing cells stay distinct from measured zero; no gap filling."""
+    import numpy as np
+    labels = np.array([["Thiếu dữ liệu" if pd.isna(value) else f"{value:.2f} µg/m³"
+                        for value in row] for row in table.to_numpy()])
+    # Background trace provides hover on missing cells; foreground skips NaNs.
+    fig = go.Figure(go.Heatmap(
+        z=np.zeros(table.shape), x=list(table.columns), y=list(table.index),
+        colorscale=[[0, "#E8EEE9"], [1, "#E8EEE9"]], showscale=False,
+        customdata=labels, hovertemplate="Ngày %{y} · %{x}:00<br>%{customdata}<extra></extra>",
+    ))
+    fig.add_trace(go.Heatmap(
+        z=table.to_numpy(), x=list(table.columns), y=list(table.index),
+        colorscale=[[0, "#F4F8EC"], [.35, "#A2C5A3"], [.7, GREEN], [1, "#AD713E"]],
+        colorbar=dict(title="µg/m³"), hoverongaps=False,
+        hovertemplate="Ngày %{y} · %{x}:00<br>PM2.5 %{z:.2f} µg/m³<extra></extra>",
+    ))
+    fig.update_xaxes(title="Giờ Việt Nam · UTC+7", tickmode="linear", dtick=1)
+    fig.update_yaxes(type="category", autorange="reversed")
     return fig

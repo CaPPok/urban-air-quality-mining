@@ -91,8 +91,11 @@ Pipeline lưu dữ liệu đã chuẩn hóa, đặc trưng ứng viên và cột
 
 Quy trình điền xuôi đầu vào tối đa 2 giờ; ngưỡng này chỉ áp dụng cho feature đầu vào tức thời. Trung bình trượt PM2.5 được tính riêng từ số đo gốc trong cửa sổ 24 giờ và yêu cầu ít nhất 18 quan trắc thật (75% độ phủ), để hạn chế tính trung bình trên cửa sổ thiếu nhiều dữ liệu. Nhãn giờ kế tiếp không được nội suy. Ngoại biên được đánh dấu để rà soát, không tự động xóa hay chỉnh sửa. Bảy đặc trưng nền tảng gồm PM2.5 hiện tại, trung bình trượt PM2.5 24 giờ, nhiệt độ và các cặp sin/cos giờ, tháng. Hình và bảng EDA được lưu trong `artifacts/figures/` và `artifacts/metrics/`; phân tích tương quan chỉ mang tính mô tả.
 
-## 5. Chạy chương trình
+## 5. Chạy giao diện demo
 
+```bash
+python -m streamlit run app/streamlit_app.py
+```
 
 ## 6. Quy trình phương pháp
 

@@ -1,0 +1,236 @@
+{
+  "overview": {
+    "rows": 17311,
+    "start_datetime": "2024-11-19T18:00:00+07:00",
+    "end_datetime": "2026-11-11T00:00:00+07:00",
+    "location_segments": 2,
+    "hours_with_no_measurement": 1342,
+    "longest_consecutive_empty_gap_hours": 690,
+    "measurement_columns": [
+      "pm1_ug_m3",
+      "pm2_5_ug_m3",
+      "pm10_ug_m3",
+      "relative_humidity_pct",
+      "temperature_c",
+      "pm0_3_count_particles_cm3"
+    ],
+    "causal_fill_measurements": [
+      "pm1_ug_m3",
+      "pm2_5_ug_m3",
+      "relative_humidity_pct",
+      "temperature_c",
+      "pm0_3_count_particles_cm3"
+    ],
+    "selected_model_features": [
+      "pm2_5_ug_m3_input_causal",
+      "pm2_5_rolling24h_mean",
+      "temperature_c_input_causal",
+      "hour_sin",
+      "hour_cos",
+      "month_sin",
+      "month_cos"
+    ]
+  },
+  "gap_summary": {
+    "empty_gap_count": 62,
+    "longest_empty_gap_hours": 690,
+    "empty_gap_hours": 1342
+  },
+  "load_validation": {
+    "source_file": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/data/raw/openaq_cmt8_2y_hourly.csv",
+    "source_rows": 17311,
+    "regularized_rows": 17311,
+    "hours_added_to_grid": 0,
+    "duplicate_timestamps": 0,
+    "start_datetime": "2024-11-19T18:00:00+07:00",
+    "end_datetime": "2026-11-11T00:00:00+07:00",
+    "location_segment_count": 2,
+    "hours_without_any_measurement": 1342,
+    "invalid_values_replaced_with_missing": {
+      "pm1_ug_m3": 0,
+      "pm2_5_ug_m3": 0,
+      "pm10_ug_m3": 0,
+      "pm0_3_count_particles_cm3": 0,
+      "relative_humidity_pct": 0
+    }
+  },
+  "preprocessing": {
+    "max_causal_fill_hours": 2,
+    "rolling_window_hours": 24,
+    "rolling_min_observations": 18,
+    "forward_filled_input_values": {
+      "pm1_ug_m3": 93,
+      "pm2_5_ug_m3": 93,
+      "relative_humidity_pct": 93,
+      "temperature_c": 93,
+      "pm0_3_count_particles_cm3": 93
+    },
+    "features": [
+      "pm2_5_ug_m3_input_causal",
+      "pm2_5_rolling24h_mean",
+      "temperature_c_input_causal",
+      "hour_sin",
+      "hour_cos",
+      "month_sin",
+      "month_cos"
+    ],
+    "candidate_features_for_diagnostics": [
+      "pm2_5_ug_m3_input_causal",
+      "pm2_5_lag_1h",
+      "pm2_5_lag_3h",
+      "pm2_5_lag_24h",
+      "pm2_5_rolling24h_mean",
+      "pm1_ug_m3_input_causal",
+      "pm1_ug_m3_lag_1h",
+      "relative_humidity_pct_input_causal",
+      "relative_humidity_pct_lag_1h",
+      "temperature_c_input_causal",
+      "temperature_c_lag_1h",
+      "pm0_3_count_particles_cm3_input_causal",
+      "pm0_3_count_particles_cm3_lag_1h",
+      "hour_sin",
+      "hour_cos",
+      "day_of_week_sin",
+      "day_of_week_cos",
+      "month_sin",
+      "month_cos"
+    ],
+    "target": "target_pm2_5_next_hour",
+    "pm10_excluded_from_default_features_due_to_sparse_coverage": true,
+    "target_is_imputed": false
+  },
+  "modeling_preparation": {
+    "modeling_location": "CMT8-3246311",
+    "modeling_location_id": 3276359,
+    "included_location_names": [
+      "CMT8-3246311"
+    ],
+    "included_location_segments": 1,
+    "excluded_location_segments": 1,
+    "location_segments_are_separately_processed": true,
+    "feature_count": 7,
+    "features": [
+      "pm2_5_ug_m3_input_causal",
+      "pm2_5_rolling24h_mean",
+      "temperature_c_input_causal",
+      "hour_sin",
+      "hour_cos",
+      "month_sin",
+      "month_cos"
+    ],
+    "target": "target_pm2_5_next_hour",
+    "audit_columns_kept_in_preprocessed_file": [
+      "location_segment_id",
+      "datetime",
+      "target_datetime",
+      "pm2_5_ug_m3_was_forward_filled",
+      "temperature_c_was_forward_filled",
+      "pm2_5_rolling24h_observed_count"
+    ],
+    "candidate_feature_count": 19,
+    "selection_method": "Provisional domain-informed baseline; Pearson/Spearman correlations are descriptive only and computed using training rows.",
+    "train_only_correlation_checks": {
+      "pm2_5_current_vs_target_pearson": 0.869611021442984,
+      "pm1_current_vs_target_pearson": 0.8662879580119044,
+      "pm0_3_current_vs_target_pearson": 0.8617098723944344,
+      "pm2_5_current_vs_pm1_current_pearson": 0.9974619246664272,
+      "pm2_5_current_vs_pm0_3_current_pearson": 0.9889249556152754,
+      "temperature_vs_humidity_pearson": -0.7843681114220908,
+      "pm2_5_current_vs_lag1_pearson": 0.8703249554999302
+    },
+    "selection_reasons": {
+      "pm2_5_ug_m3_input_causal": "Latest observed or short-gap-filled PM2.5 value; directly available at prediction time.",
+      "pm2_5_rolling24h_mean": "Recent PM2.5 background; uses raw observations and requires at least 18 of 24 hours.",
+      "temperature_c_input_causal": "Available meteorological signal; kept as a candidate despite weak marginal correlation.",
+      "hour_sin/hour_cos": "Pair encoding within-day periodicity without treating clock hours as a linear scale.",
+      "month_sin/month_cos": "Pair encoding annual seasonality; stability should be checked on later time periods."
+    },
+    "excluded_feature_reasons": {
+      "pm1_ug_m3_input_causal and pm0_3_count_particles_cm3_input_causal": "Strongly overlap with concurrent PM2.5; omitted from the compact baseline, not proven unhelpful.",
+      "pm2_5_lag_1h": "Redundant with current PM2.5 in the training period and has a weaker marginal target association.",
+      "pm2_5_lag_3h and pm2_5_lag_24h": "Omitted from the compact baseline; rolling mean represents recent history.",
+      "pm1_ug_m3_lag_1h and pm0_3_count_particles_cm3_lag_1h": "Lagged particulate measures overlap with PM2.5 history and are omitted from the compact baseline.",
+      "relative_humidity_pct_input_causal": "Strongly correlated with temperature and has weak marginal target correlation in this dataset.",
+      "relative_humidity_pct_lag_1h": "Lagged humidity has a weak marginal target association and is redundant with current humidity.",
+      "temperature_c_lag_1h": "Omitted to keep one compact meteorological input; its incremental value is not established.",
+      "day_of_week_sin/day_of_week_cos": "Weak marginal association in the training period; left out of the compact baseline.",
+      "pm10_ug_m3": "Very sparse coverage; retained for EDA only."
+    },
+    "split_method": "Chronological by target_datetime; no shuffling. Split boundaries are based on the hourly timeline before removing incomplete rows.",
+    "scaling_policy": "No scaler is fit globally. Tree models can use these numeric features directly; fit a scaler on train rows only inside any scale-sensitive model pipeline.",
+    "train_fraction_by_time": 0.7,
+    "validation_fraction_by_time": 0.15,
+    "test_fraction_by_time": 0.15,
+    "training_window_start_target_datetime": "2025-02-13T02:00:00+07:00",
+    "training_window_end_exclusive_target_datetime": "2026-05-04T06:00:00+07:00",
+    "validation_start_target_datetime": "2026-05-04T06:00:00+07:00",
+    "test_start_target_datetime": "2026-08-07T16:00:00+07:00",
+    "rows_in_selected_location_before_filtering": 15264,
+    "rows_excluded_from_modeling_as_other_locations": 2047,
+    "rows_with_observed_target": 14683,
+    "model_ready_rows_after_complete_case_filter": 14523,
+    "rows_dropped_for_missing_selected_features_or_target": 741,
+    "model_ready_rows_by_split": {
+      "train": 9961,
+      "validation": 2278,
+      "test": 2284
+    },
+    "no_missing_values_in_model_features_or_target": true
+  },
+  "aqi_policy": "This preprocessing stage prepares the observed next-hour PM2.5 regression target only. Calculate the selected AQI/sub-index after PM2.5 prediction, using the chosen standard and its required historical window.",
+  "outlier_policy": "IQR fences are calculated per location segment and stored as diagnostic summaries/events only; no observed values are deleted, clipped, or smoothed automatically.",
+  "outlier_event_count": 2371,
+  "missing_value_policy": "Causal forward fill is limited to two hours for instantaneous model inputs. Longer gaps and missing next-hour targets remain missing. The 24-hour PM2.5 rolling feature uses raw observations only and requires at least 18 observed hours.",
+  "quality_audit_files": {
+    "missing_gap_summary": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/metrics/missing_gap_summary_by_segment.csv",
+    "outlier_summary": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/metrics/outlier_summary_by_segment.csv",
+    "outlier_events": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/metrics/outlier_events_by_segment.csv"
+  },
+  "artifact_guide": {
+    "numeric_summary.csv": "Coverage and descriptive statistics by raw measurement.",
+    "location_segments.csv": "Location metadata periods retained separately in the source.",
+    "monthly_missing_pct.csv": "Monthly missing percentage by raw measurement.",
+    "missing_gap_summary_by_segment.csv": "Missing-run counts and longest run by segment and measurement.",
+    "outlier_summary_by_segment.csv": "IQR fences and flagged counts by segment; flags are for review only.",
+    "outlier_events_by_segment.csv": "Rows flagged by IQR for manual review; values are not changed.",
+    "feature_target_correlations_train.csv": "Train-only candidate correlations with the target and selection notes.",
+    "feature_correlation_matrix_train.csv": "Pairwise candidate correlations on train rows.",
+    "eda_preprocessing_summary.json": "Run summary, policies, split counts and artifact descriptions."
+  },
+  "figure_guide": {
+    "monthly_missingness.png": "Monthly changes in missing measurements.",
+    "pm25_timeline.png": "Observed hourly PM2.5 over time and metadata segments.",
+    "pm25_by_location.png": "PM2.5 distribution by metadata segment.",
+    "pm25_diurnal_profile.png": "Average PM2.5 by local hour of day.",
+    "correlation_heatmap.png": "Pairwise correlation between raw measurements, not feature importance.",
+    "feature_target_correlations_train.png": "Train-only candidate correlations with the target; descriptive only.",
+    "feature_correlation_matrix_train.png": "Train-only correlations among candidate inputs; baseline features are marked with an asterisk."
+  },
+  "weather_fields_unavailable_in_source": [
+    "pressure",
+    "dew_point",
+    "wind_speed",
+    "wind_direction",
+    "rain"
+  ],
+  "processed_output": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/data/processed/openaq_cmt8_preprocessed.csv",
+  "model_ready_output": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/data/processed/openaq_cmt8_model_ready.csv",
+  "selected_model_features": [
+    "pm2_5_ug_m3_input_causal",
+    "pm2_5_rolling24h_mean",
+    "temperature_c_input_causal",
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos"
+  ],
+  "eda_figures": {
+    "monthly_missingness": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/figures/monthly_missingness.png",
+    "pm25_timeline": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/figures/pm25_timeline.png",
+    "pm25_by_location": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/figures/pm25_by_location.png",
+    "pm25_diurnal_profile": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/figures/pm25_diurnal_profile.png",
+    "correlation_heatmap": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/figures/correlation_heatmap.png",
+    "feature_target_correlations_train": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/figures/feature_target_correlations_train.png",
+    "feature_correlation_matrix_train": "/Users/hiepnguyen/Desktop/2311012/HK261/Khai phá dữ liệu/Assignment/urban-air-quality-mining/artifacts/figures/feature_correlation_matrix_train.png"
+  }
+}

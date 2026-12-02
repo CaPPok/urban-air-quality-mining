@@ -1,4 +1,5 @@
 """Four runtime pages. Data and checkpoints load only when needed."""
+from html import escape
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -11,9 +12,15 @@ from app.core import (FEATURES, HEALTH_SOURCE, LEVELS, MODELING_LOCATION, PM25,
                       predict_checked, replay_features, segment_coordinates,
                       warning_level)
 from app.presentation import (GREEN, editorial_table, hero, series_chart, show,
-                              overview_hero, fact_strip, aside_note)
+                              overview_hero, fact_strip, aside_note, temporal_heatmap_chart)
 from app.runtime import (DATA_PATH, METRICS_PATH, MODEL_PATH, file_version,
-                         read_metrics, read_model, read_observations)
+                         read_metrics, read_model, read_observations,
+                         LSTM_PATH, LSTM_CONFIG_PATH, SCALER_X_PATH, SCALER_Y_PATH,
+                         CLASSIFICATION_PATH, CONFUSION_PATH, read_lstm,
+                         read_classification, read_confusion)
+from app.analytics import temporal_heatmap, confusion_table, CM_COLUMNS
+from app.aqi import SOURCE as AQI_SOURCE, GUIDANCE
+from app.comparison import selected_models, run_forecasts
 
 
 
@@ -62,13 +69,27 @@ def editorial_choice(label: str, options: tuple[tuple[str, str], ...], state_key
     return selected
 
 def load(kind):
+    if kind == "lstm":
+        try:
+            versions = tuple(file_version(path) for path in (LSTM_PATH, LSTM_CONFIG_PATH, SCALER_X_PATH, SCALER_Y_PATH))
+            return read_lstm(versions)
+        except FileNotFoundError:
+            st.info("LSTM chưa sẵn sàng: cần lstm_regressor.pt, lstm_config.json, scaler_x.joblib và scaler_y.joblib trong artifacts/models/.")
+        except ImportError:
+            st.info("LSTM cần PyTorch, joblib và scikit-learn trong môi trường chạy ứng dụng. XGBoost vẫn dùng độc lập.")
+        except Exception as exc:
+            st.warning(f"Không thể dùng LSTM: {exc}")
+        return None
     path, reader = {"data":(DATA_PATH,read_observations),
                     "model":(MODEL_PATH,read_model),
-                    "metrics":(METRICS_PATH,read_metrics)}[kind]
+                    "metrics":(METRICS_PATH,read_metrics),
+                    "classification":(CLASSIFICATION_PATH,read_classification),
+                    "confusion":(CONFUSION_PATH,read_confusion)}[kind]
     try:
         return reader(str(path),file_version(path))
     except FileNotFoundError:
-        st.warning(f"Chưa có file: {path.relative_to(path.parents[2]) if kind != 'data' else 'data/processed/openaq_cmt8_preprocessed.csv'}. Cung cấp file hiện có rồi tải lại trang.")
+        message = f"Chưa có file: {path.relative_to(path.parents[2])}. Cung cấp file hiện có rồi tải lại trang."
+        (st.info if kind in ("classification", "confusion") else st.warning)(message)
     except ImportError:
         st.error("Thiếu thư viện runtime. Cài dependencies trong app/requirements.txt.")
     except Exception as exc:
@@ -86,7 +107,12 @@ def select_segment(data, key, modeling_only=False):
     selected = st.selectbox("Vị trí / segment", groups,
                             format_func=lambda x:f"{x[0]} · {x[1]}",key=key)
     segment = data.loc[(data.location == selected[0]) & (data.location_segment_id == selected[1])]
-    st.caption(f"{len(segment):,} bản ghi · {segment.datetime.min():%d/%m/%Y %H:%M} — {segment.datetime.max():%d/%m/%Y %H:%M} · UTC+7")
+    st.markdown(
+        f'<p class="ua-record-meta">{len(segment):,} bản ghi &nbsp;·&nbsp; '
+        f'{segment.datetime.min():%d/%m/%Y %H:%M} — '
+        f'{segment.datetime.max():%d/%m/%Y %H:%M} &nbsp;·&nbsp; UTC+7</p>',
+        unsafe_allow_html=True,
+    )
     return segment
 
 
@@ -108,6 +134,8 @@ def overview():
     data = load("data")
     if data is None:
         return
+
+    st.caption(f"Dữ liệu lịch sử · Bản ghi mới nhất trong dataset: {data.datetime.max():%d/%m/%Y %H:%M} · UTC+7")
 
     # Side-by-side filters keep the first chart within the initial viewport.
     filter_left, filter_right = st.columns([1.1, 1], gap="large")
@@ -187,6 +215,16 @@ def exploration():
     missing_hours=len(pd.date_range(frame.datetime.min(),frame.datetime.max(),freq="h"))-len(frame)
     st.caption(f"Có {missing_hours:,} giờ không có hàng dữ liệu trong khoảng từ bản ghi đầu đến cuối. Bảng trên chỉ đếm các hàng hiện có.")
     show(series_chart(frame,{PM25:"Raw",FEATURES[0]:"Causal input",FEATURES[1]:"Rolling 24 giờ"}),"Raw, causal và lịch sử 24 giờ","µg/m³")
+    st.subheader("Phân bố PM2.5 theo ngày và giờ")
+    months = sorted(frame.datetime.dt.strftime("%Y-%m").unique())
+    month = st.selectbox("Tháng trong khoảng đang chọn", months, index=len(months)-1, key="ua_heatmap_month")
+    heat_frame = frame.loc[frame.datetime.dt.strftime("%Y-%m") == month]
+    chosen_dates = st.session_state["explore_dates"]
+    month_start = pd.Timestamp(month + "-01")
+    start_day = max(chosen_dates[0], month_start.date())
+    end_day = min(chosen_dates[1], (month_start + pd.offsets.MonthEnd(0)).date())
+    show(temporal_heatmap_chart(temporal_heatmap(heat_frame, start_day, end_day)), ytitle="Ngày")
+    st.caption("Heatmap thời gian dùng PM2.5 raw. Ô xám: thiếu/không hợp lệ; không thay bằng 0 hay causal forward-fill. Mỗi lần xem tối đa một tháng.")
     valid=frame.assign(pm=observed_values(frame[PM25])).dropna(subset=["pm"])
     if not valid.empty:
         show(px.histogram(valid,x="pm",nbins=40,labels={"pm":"PM2.5 · µg/m³"}),"Phân bố quan trắc","Số quan trắc")
@@ -202,14 +240,132 @@ def exploration():
 
 
 def research_notice():
-    st.caption("Phân mức PM2.5 theo ngưỡng nghiên cứu, không phải VN-AQI chính thức và không phải cảnh báo thời gian thực.")
-    with st.expander("Ngưỡng và hướng dẫn tham khảo", expanded=True):
-        editorial_table(pd.DataFrame({"PM2.5 · µg/m³":["[0, 25)","[25, 50)","[50, 80)","[80, 150)","[150, 250)","≥ 250"],"Mức":[v.label for v in LEVELS]}))
-        st.write(f"Gợi ý giảm phơi nhiễm chỉ để tham khảo; các ngưỡng trên không do WHO ban hành. [Thông tin chung của WHO]({HEALTH_SOURCE}).")
+    """Make the research classification discoverable without dominating the demo."""
+    with st.container(key="ua_research_info"):
+        with st.expander("Thang cảnh báo PM2.5", expanded=False):
+            editorial_table(pd.DataFrame({
+                "Nồng độ PM2.5 · µg/m³": ["[0, 25)", "[25, 50)", "[50, 80)", "[80, 150)", "[150, 250)", "≥ 250"],
+                "Mức cảnh báo": [v.label for v in LEVELS],
+            }))
+            st.markdown(
+                "Các mức này dựa trên **ngưỡng nồng độ PM2.5 của nghiên cứu**, "
+                "khác với cách tính VN-AQI. "
+                f"[Hướng dẫn giảm phơi nhiễm của WHO]({HEALTH_SOURCE})."
+            )
 
 
-def historical(model):
-    st.caption("Hồi cứu một thời điểm quá khứ bằng checkpoint hiện có; kết quả chưa chắc là đánh giá độc lập ngoài mẫu.")
+def _render_forecast_outcome(forecast) -> None:
+    """One editorial result strip for 1/2 regressors, plus non-duplicated advice."""
+    predictions = list(forecast.predictions.items())
+    if not predictions:
+        return
+
+    tiles = []
+    advice = {}
+    for model_name, value in predictions:
+        estimated = forecast.aqi.get(model_name)
+        if estimated is not None:
+            aqi_info = (
+                '<div class="ua-result-aqi">'
+                '<span>AQI PM2.5 ước tính</span>'
+                f'<strong>{estimated.value}</strong>'
+                f'<span class="ua-result-level">{escape(estimated.level)}</span>'
+                '</div>'
+            )
+            advice_level = estimated.level
+            advice_basis = "AQI PM2.5 ước tính"
+        else:
+            research_level = warning_level(value)
+            aqi_info = (
+                '<div class="ua-result-aqi ua-result-aqi-missing">'
+                '<span>Mức cảnh báo PM2.5</span>'
+                f'<strong>{escape(research_level.label)}</strong>'
+                '<span class="ua-result-aqi-quiet">Chưa đủ dữ liệu tính AQI</span>'
+                '</div>'
+            )
+            advice_level = research_level.label
+            advice_basis = "ngưỡng nồng độ PM2.5"
+
+        error_text = (
+            f'Sai số tuyệt đối <strong>{abs(forecast.actual-value):.2f} µg/m³</strong>'
+            if forecast.actual is not None else "Đối chiếu khi có số đo thực tế"
+        )
+        tiles.append(
+            '<div class="ua-result-stat">'
+            f'<div class="ua-result-name">{escape(model_name)}</div>'
+            f'<div class="ua-result-value">{value:.2f}<span>µg/m³</span></div>'
+            f'<div class="ua-result-secondary">{error_text}</div>'
+            f'{aqi_info}'
+            '</div>'
+        )
+        group_key = (advice_level, advice_basis)
+        advice.setdefault(group_key, []).append(model_name)
+
+    # Actual observation is shown exactly once when comparing two predictions.
+    actual_text = f"{forecast.actual:.2f}" if forecast.actual is not None else "—"
+    actual_unit = "<span>µg/m³</span>" if forecast.actual is not None else ""
+    actual_note = "Số đo tại giờ dự báo" if forecast.actual is not None else "Chưa có số đo tại giờ dự báo"
+    tiles.append(
+        '<div class="ua-result-stat ua-result-actual">'
+        '<div class="ua-result-name">Quan trắc thực tế</div>'
+        f'<div class="ua-result-value">{actual_text}{actual_unit}</div>'
+        f'<div class="ua-result-secondary">{actual_note}</div>'
+        '</div>'
+    )
+    count = len(tiles)
+    st.markdown(
+        '<section class="ua-results" aria-label="Kết quả dự báo">'
+        '<div class="ua-result-heading"><h2>Kết quả dự báo</h2>'
+        f'<span>{forecast.target:%d/%m/%Y %H:%M} · UTC+7</span></div>'
+        f'<div class="ua-result-grid ua-result-grid-{count}">'
+        + ''.join(tiles) + '</div></section>',
+        unsafe_allow_html=True,
+    )
+
+    guidance_blocks = []
+    for (level, basis), model_names in advice.items():
+        general, sensitive = GUIDANCE[level]
+        if len(advice) == 1:
+            context = f'Mức {escape(level)} · {escape(basis)}'
+        else:
+            context = f'{escape(" / ".join(model_names))} · {escape(level)} · {escape(basis)}'
+        guidance_blocks.append(
+            '<div class="ua-advice-group">'
+            f'<p class="ua-advice-context">{context}</p>'
+            '<div class="ua-advice-grid">'
+            '<div><h4>Sinh hoạt thường ngày</h4>'
+            f'<p>{escape(general)}</p></div>'
+            '<div><h4>Nhóm nhạy cảm</h4>'
+            f'<p>{escape(sensitive)}</p></div>'
+            '</div></div>'
+        )
+    st.markdown(
+        '<section class="ua-advice" aria-label="Khuyến nghị sức khỏe">'
+        '<h3>Khuyến nghị sức khỏe</h3>'
+        + ''.join(guidance_blocks)
+        + '</section>',
+        unsafe_allow_html=True,
+    )
+    with st.expander("Chi tiết tính toán cho lần dự báo", expanded=False):
+        for model_name, _ in predictions:
+            estimated = forecast.aqi.get(model_name)
+            if estimated is not None:
+                st.write(
+                    f"**{model_name}:** NowCast {estimated.nowcast:.2f} µg/m³; "
+                    f"{estimated.valid_hours}/12 giờ có giá trị, gồm một giờ PM2.5 dự báo."
+                )
+                if estimated.at_upper_limit:
+                    st.write("NowCast đạt vùng giới hạn trên của thang chỉ số 500.")
+            elif model_name in forecast.aqi_errors:
+                st.write(f"**{model_name}:** {forecast.aqi_errors[model_name]}")
+        st.write(
+            "Quan trắc thực tế chỉ phục vụ đối chiếu sau dự báo, "
+            "không được dùng để tạo dữ liệu đầu vào hoặc tính AQI dự báo."
+        )
+
+
+
+def historical(handles):
     data = load("data")
     if data is None:
         return
@@ -233,38 +389,22 @@ def historical(model):
         try:
             x = replay_features(segment, origin)
         except ValidationError as exc:
-            st.error(str(exc))
-            return
-        st.caption(f"Dự báo cho {origin + pd.Timedelta(hours=1):%d/%m/%Y %H:%M} (UTC+7).")
+            x = None
+            st.caption(f"Đầu vào tại t chưa hợp lệ: {exc}")
+        st.markdown(
+            f'<p class="ua-record-meta">Dự báo cho '
+            f'{origin + pd.Timedelta(hours=1):%d/%m/%Y %H:%M} · UTC+7</p>',
+            unsafe_allow_html=True,
+        )
         forecast = None
-        if st.button("Chạy dự báo PM2.5 t+1", disabled=model is None,
+        if st.button("Chạy dự báo PM2.5 t+1", disabled=not any(h is not None for h in handles.values()),
                      type="primary", width="stretch"):
-            try:
-                value = float(predict_checked(model, x)[0])
-                actual = actual_next_hour(segment, origin)  # after inference only
-                level = warning_level(value)
-                forecast = (value, actual, level)
-            except ValidationError as exc:
-                st.error(str(exc))
+            forecast = run_forecasts(segment, origin, handles)
 
         if forecast is not None:
-            value, actual, level = forecast
-            st.markdown(
-                '<div class="ua-forecast-result">'
-                '<div class="ua-result-kicker">PM2.5 DỰ BÁO · t+1</div>'
-                f'<div class="ua-result-number">{value:.2f} <small>µg/m³</small></div>'
-                f'<div class="ua-result-level">Mức cảnh báo nghiên cứu: {level.label}</div>'
-                '</div>',
-                unsafe_allow_html=True,
-            )
-            if actual is None:
-                st.caption("Không có số đo thật hợp lệ tại t+1 để đối chiếu.")
-            else:
-                m1, m2 = st.columns(2, gap="small")
-                m1.metric("Quan trắc thật t+1", f"{actual:.2f}")
-                m2.metric("Sai số tuyệt đối", f"{abs(actual - value):.2f}")
-            st.markdown("**Khuyến nghị tham khảo**")
-            st.write(level.guidance)
+            for name, message in forecast.errors.items():
+                st.info(f"{name}: {message}")
+
 
     with left_col:
         st.markdown('<div class="ua-mini-eyebrow">Dữ liệu lịch sử & dự báo</div>', unsafe_allow_html=True)
@@ -274,43 +414,48 @@ def historical(model):
         ]
         fig = series_chart(past, {PM25: "Quan trắc PM2.5 đến t"})
         if forecast is not None:
-            value, actual, level = forecast
-            target = (origin + pd.Timedelta(hours=1)).tz_localize(None)
-            fig.add_trace(go.Scatter(
-                x=[target], y=[value], mode="markers", name="Dự báo t+1",
-                marker=dict(size=13, symbol="diamond", color=level.color),
-            ))
-            if actual is not None:
+            target = forecast.target.tz_localize(None)
+            for name, value in forecast.predictions.items():
                 fig.add_trace(go.Scatter(
-                    x=[target], y=[actual], mode="markers", name="Quan trắc thật t+1",
+                    x=[target], y=[value], mode="markers", name=f"{name} · t+1",
+                    marker=dict(size=14, symbol="diamond" if name == "XGBoost" else "square",
+                                color=GREEN if name == "XGBoost" else "#AD713E"),
+                ))
+            if forecast.actual is not None:
+                fig.add_trace(go.Scatter(
+                    x=[target], y=[forecast.actual], mode="markers", name="Quan trắc thật t+1",
                     marker=dict(size=12, symbol="circle-open"),
                 ))
         show(fig, "Diễn biến PM2.5 gần thời điểm dự báo", "µg/m³")
-        st.caption("Nguồn: các số đo thực tế trước và tại t. Dấu dự báo chỉ hiển thị sau khi bấm chạy.")
-        aside_note("Cách đọc kết quả", [
-            "Mô hình dự báo nồng độ bụi mịn tại giờ kế tiếp. Đây là dự báo hồi cứu, không phải dữ liệu thời gian thực.",
-            "Nếu có số đo thật tại t+1, ứng dụng hiển thị riêng để so sánh. Các mức cảnh báo chỉ là phân loại theo ngưỡng nghiên cứu.",
-        ])
+        st.markdown('<p class="ua-hint">Nguồn: quan trắc PM2.5 tại trạm CMT8 · Giờ Việt Nam (UTC+7).</p>', unsafe_allow_html=True)
+
+    if forecast is not None and forecast.predictions:
+        _render_forecast_outcome(forecast)
 
     # Full-width row BELOW both the chart and the prediction settings.
     # A compact vertical feature/value table avoids horizontal scrolling.
     st.markdown('<div class="ua-section-rule"></div>', unsafe_allow_html=True)
     with st.container(key="ua_features_fullwidth"):
-        with st.expander("Xem 7 features đã kiểm tra", expanded=True):
-            feature_rows = pd.DataFrame({
-                "Đặc trưng": list(FEATURES),
-                "Giá trị": [f"{float(x.iloc[0][name]):.6f}" for name in FEATURES],
-            })
-            editorial_table(
-                feature_rows,
-                caption=f"Đầu vào XGBoost tại {origin:%d/%m/%Y %H:%M} (UTC+7) · 7 đặc trưng, không có target t+1.",
-            )
+        with st.expander("7 đặc trưng tại t", expanded=True):
+            if x is not None:
+                feature_rows = pd.DataFrame({
+                    "Đặc trưng": list(FEATURES),
+                    "Giá trị": [f"{float(x.iloc[0][name]):.6f}" for name in FEATURES],
+                })
+                editorial_table(feature_rows, caption=f"Thời điểm đầu vào: {origin:%d/%m/%Y %H:%M} · UTC+7")
+            else:
+                st.info("Chưa xác minh được features tại t.")
+            if "LSTM" in handles:
+                st.markdown('<p class="ua-hint">LSTM sử dụng sáu mốc giờ liên tục đến thời điểm đã chọn.</p>', unsafe_allow_html=True)
 
 
 def batch(model):
     st.write("Tải CSV UTF-8 gồm đúng tên 7 features. Các cột phụ không được đưa vào model. Giới hạn 10 MB / 50.000 hàng.")
     st.code(",".join(FEATURES),language=None)
-    st.caption("Có thể thêm datetime có múi giờ để kiểm tra encoding giờ/tháng. Không có datetime thì ứng dụng chỉ kiểm tra cặp sin/cos hợp lệ, không xác nhận được tháng thực tế. Nhiệt độ âm được phép; PM2.5 âm bị từ chối.")
+    with st.expander("Yêu cầu dữ liệu CSV", expanded=False):
+        st.write("Có thể thêm datetime có múi giờ để kiểm tra đặc trưng thời gian. "
+                 "Không có datetime thì không thể đối chiếu tháng thực tế. "
+                 "Nhiệt độ âm được phép; PM2.5 âm bị từ chối.")
     upload=st.file_uploader("CSV features",type=["csv"])
     if upload is None:return
     try:
@@ -320,7 +465,8 @@ def batch(model):
     st.write(f"{len(x):,} hàng hợp lệ về schema.")
     st.dataframe(x.head(20),hide_index=True,width="stretch")
     consent=st.checkbox("Tôi xác nhận features dùng cùng đơn vị, vị trí huấn luyện và công thức causal/rolling; mỗi hàng chỉ dùng thông tin đến t.")
-    st.caption("CSV features không đủ bằng chứng để ứng dụng xác minh lịch sử rolling, segment hoặc nguồn dữ liệu. Kết quả là dự báo có điều kiện theo đầu vào cung cấp.")
+    # The required user confirmation remains visible; technical details are
+    # available under the CSV requirements section rather than repeated here.
     if not st.button("Dự báo CSV",disabled=model is None or not consent,type="primary"):return
     try:
         values=predict_checked(model,x)
@@ -333,7 +479,7 @@ def batch(model):
         result["predicted_pm2_5_ug_m3"]=values
         result["research_level"]=[warning_level(v).label for v in values]
         st.dataframe(result.head(100),hide_index=True,width="stretch")
-        st.caption("Xem trước tối đa 100 hàng; file tải xuống chứa toàn bộ kết quả. Không tính metrics khi CSV không có số đo raw được xác minh.")
+        st.markdown('<p class="ua-hint">Hiển thị 100 dòng đầu; file tải xuống chứa toàn bộ dự báo.</p>', unsafe_allow_html=True)
         st.download_button("Tải kết quả CSV",result.to_csv(index=False).encode("utf-8-sig"),"pm25_predictions.csv","text/csv")
     except ValidationError as exc:st.error(str(exc))
 
@@ -342,7 +488,7 @@ def prediction():
     introduction, setup = st.columns([1.5, 1], gap="large")
     with introduction:
         hero("03 / PREDICTION & WARNING", "Dự báo PM2.5", "và cảnh báo.",
-             "Dự báo nồng độ bụi mịn giờ kế tiếp bằng XGBoost; phân mức và diễn giải với đúng giới hạn dữ liệu.")
+             "Dự báo PM2.5 giờ kế tiếp, so sánh hai mô hình và xem khuyến nghị sức khỏe tại trạm CMT8.")
     with setup:
         st.markdown('<div class="ua-mini-eyebrow">Chế độ dự báo</div>', unsafe_allow_html=True)
         mode = editorial_choice(
@@ -350,20 +496,63 @@ def prediction():
             (("Historical replay", "replay"), ("CSV batch", "csv")),
             "ua_prediction_mode",
         )
-        st.caption("Hồi cứu theo lịch sử hoặc tải file đặc trưng để dự báo theo lô.")
 
-    model = load("model")
-    if model is not None and not model.named_features:
-        st.warning("Checkpoint không lưu tên features. Chỉ xác minh được 7 cột từ schema source; cần đối chiếu provenance.")
 
-    (historical if mode == "Historical replay" else batch)(model)
+    if mode == "Historical replay":
+        model_mode = editorial_choice(
+            "Mô hình", (("XGBoost", "xgb"), ("LSTM", "lstm"), ("So sánh hai mô hình", "compare")),
+            "ua_prediction_model",
+        )
+        handles = {name: load("model" if name == "XGBoost" else "lstm") for name in selected_models(model_mode)}
+        xgb = handles.get("XGBoost")
+        if xgb is not None and not xgb.named_features:
+            st.warning("Checkpoint XGBoost không lưu tên features; cần đối chiếu provenance thứ tự 7 cột.")
+        historical(handles)
+    else:
+        st.markdown('<p class="ua-hint">Dự báo nhiều dòng dữ liệu bằng XGBoost từ tệp CSV.</p>', unsafe_allow_html=True)
+        model = load("model")
+        if model is not None and not model.named_features:
+            st.warning("Checkpoint XGBoost không lưu tên features; cần đối chiếu provenance thứ tự 7 cột.")
+        batch(model)
     st.markdown('<div class="ua-section-rule"></div>', unsafe_allow_html=True)
-    research_notice()  # open by default; user may collapse it
+    research_notice()
+    with st.container(key="ua_methodology"):
+        with st.expander("Phương pháp tính & giới hạn dữ liệu", expanded=False):
+            st.markdown(
+                "**Dự báo:** XGBoost sử dụng 7 đặc trưng tại thời điểm được chọn. "
+                "LSTM dùng 6 giờ liên tục cùng trạm, với các bộ chuẩn hóa đã huấn luyện. "
+                "Việc xem lại dữ liệu lịch sử giúp minh họa và đối chiếu dự báo, "
+                "không thay thế phép đánh giá độc lập trên tập kiểm thử."
+            )
+            st.markdown(
+                f"**AQI PM2.5 ước tính:** Tính theo NowCast của 12 giờ gần nhất, "
+                f"bao gồm dự báo t+1 và số đo đến t; "
+                f"tham chiếu [Quyết định 1459/QĐ-TCMT]({AQI_SOURCE}). "
+                "Các giờ thiếu không được coi là số đo bằng 0. "
+                "Đây là AQI riêng của thông số PM2.5, không phải chỉ số AQI tổng hợp chính thức."
+            )
+            st.markdown(
+                "**Giới hạn:** Dữ liệu thuộc trạm CMT8 và không đại diện cho toàn thành phố. "
+                "Dữ liệu chưa đủ để khẳng định chất lượng QA/QC theo tiêu chuẩn công bố. "
+                "Quy trình suy luận LSTM kiểm tra giờ liên tục, nhưng không thay đổi quá trình huấn luyện trước đó. "
+                "Các khuyến nghị sức khỏe mang tính thông tin chung."
+            )
+            st.markdown("**Chi tiết kỹ thuật**")
+            st.write(
+                "LSTM nhận tensor 6 × 7, scaler X transform và scaler Y inverse_transform; "
+                "không fit lại. Giới hạn về cửa sổ training cũ cần được kiểm chứng riêng."
+            )
+            st.write(
+                "NowCast: cửa sổ gồm dự báo t+1 và quan trắc thật từ t đến t−10h, "
+                "yêu cầu số quan trắc hợp lệ theo hướng dẫn. "
+                "Bỏ giờ thiếu khỏi tử và mẫu; xử lý trường hợp toàn số 0; "
+                "AQI làm tròn theo quy tắc của phương pháp."
+            )
 
 
 def insights():
     hero("04 / MODEL INSIGHTS", "Hiệu năng mô hình,", "có bằng chứng.",
-         "Đọc kết quả đã lưu tại runtime, không thực thi lại evaluation hoặc thay đổi checkpoint.")
+         "So sánh kết quả dự báo và khám phá vai trò của các đặc trưng trong từng mô hình.")
     metrics = load("metrics")
     if metrics is not None:
         c1, c2 = st.columns([.8, 1.2], gap="large")
@@ -373,19 +562,26 @@ def insights():
                 "ua_insights_split",
             )
         with c2:
-            metric = st.selectbox("Chỉ số", ["RMSE", "MAE", "R2"])
+            metric = st.selectbox("Chỉ số", ["RMSE", "MAE", "R2"],
+                                  format_func=lambda m: "R²" if m == "R2" else m)
         chart_col, interpretation_col = st.columns([1.75, .85], gap="large")
         with chart_col:
-            show(px.bar(metrics, x="Model", y=f"{split}_{metric}"),
-                 f"So sánh mô hình · {split} · {metric}",
+            label = "R²" if metric == "R2" else metric
+            fig = px.bar(metrics, x="Model", y=f"{split}_{metric}",
+                         labels={"Model": "Mô hình", f"{split}_{metric}": label})
+            show(fig, f"So sánh mô hình · {split} · {label}",
                  "µg/m³" if metric != "R2" else "R²")
         with interpretation_col:
             aside_note("Đọc chỉ số đánh giá", [
                 "RMSE và MAE càng nhỏ càng tốt. R² càng cao càng tốt và có thể âm.",
                 "LSTM có thể sử dụng số lượng mẫu khác các mô hình dạng bảng; không kết luận thứ hạng chỉ từ một biểu đồ.",
             ])
-        editorial_table(metrics, caption="Nguồn: regression_comparison.csv · không tự chạy lại đánh giá.")
-    st.caption("Các mô hình có thể sử dụng tập mẫu đánh giá khác nhau. Cần đối chiếu cùng timestamp trước khi khẳng định thứ hạng.")
+        metric_columns = {"Model": "Mô hình"}
+        metric_columns.update({f"{part}_{name}": f"{part} · {('R²' if name == 'R2' else name)}"
+                               for part in ("Val", "Test") for name in ("RMSE", "MAE", "R2")})
+        editorial_table(metrics.rename(columns=metric_columns),
+                        caption="Nguồn: kết quả đánh giá trên tập Validation và Test của dự án.")
+
     st.subheader("XGBoost sử dụng features như thế nào?")
     model = load("model")
     if model is not None:
@@ -396,7 +592,52 @@ def insights():
                 importance = model.importance().sort_values("Importance")
                 show(px.bar(importance, x="Importance", y="Feature", orientation="h"),
                      "Feature importance từ checkpoint")
-                st.caption("Feature importance không chứng minh quan hệ nhân quả; loại importance phụ thuộc phiên bản và cấu hình XGBoost.")
+                st.markdown('<p class="ua-hint">Mức độ đóng góp đặc trưng theo mô hình, không suy ra quan hệ nhân quả.</p>', unsafe_allow_html=True)
             except Exception as exc:
                 st.error(f"Không đọc được feature importance: {exc}")
-    st.info("LSTM chỉ có trong bảng so sánh Phase 1; không dùng LSTM inference. Đánh giá phân loại, early stopping và kiểm định thống kê thuộc quy trình khác.")
+    with st.expander("Phương pháp và giới hạn đánh giá", expanded=False):
+        st.markdown(
+            "Các chỉ số được đọc từ kết quả đánh giá đã lưu, không huấn luyện lại. "
+            "LSTM có thể được đánh giá trên tập mẫu khác các mô hình dạng bảng; "
+            "vì vậy cần thận trọng khi so sánh thứ hạng. "
+            "LSTM đã có dự báo hồi cứu, nhưng kiểm tra chuỗi tại inference không khắc phục sai lệch trong quá trình training cũ."
+        )
+    classification_insights()
+
+
+def classification_insights():
+    st.subheader("Phân loại theo ngưỡng PM2.5 — kết quả đã lưu")
+    classification = load("classification")
+    if classification is not None:
+        classification_view = classification.rename(columns={
+            "Model": "Mô hình", "Approach": "Phương pháp", "Accuracy": "Accuracy",
+            "Macro_F1": "Macro-F1", "Weighted_F1": "Weighted-F1", "AUC_ROC_macro": "AUC-ROC",
+        })
+        editorial_table(classification_view,
+                        caption="Kết quả phân loại trên tập Test; số liệu giữ nguyên từ báo cáo đánh giá.")
+        show(px.bar(classification, x="Model", y="Macro_F1", color="Approach",
+                    hover_data=["Accuracy", "Approach"]), "Macro-F1 theo phương pháp")
+    with st.expander("Cách đọc kết quả phân loại", expanded=False):
+        st.write("Phân loại trực tiếp dự đoán nhãn; ánh xạ ngưỡng suy ra mức từ dự báo PM2.5. "
+                 "Các chỉ số trong bảng phản ánh bộ nhãn nghiên cứu, không phải đánh giá cho AQI NowCast mới.")
+    confusion = load("confusion")
+    if confusion is not None:
+        labels = {"Count_RF_Direct": "Random Forest · phân loại trực tiếp",
+                  "Count_XGB_Direct": "XGBoost · phân loại trực tiếp",
+                  "Count_XGB_Mapped": "XGBoost · hồi quy → ngưỡng"}
+        column = st.selectbox("Confusion matrix · Test", CM_COLUMNS, format_func=labels.get)
+        matrix = confusion_table(confusion, column)
+        fig = go.Figure(go.Heatmap(
+            z=matrix.to_numpy(), x=list(matrix.columns), y=list(matrix.index),
+            colorscale=[[0, "#F4F8EC"], [1, GREEN]], colorbar=dict(title="Số mẫu"),
+            hoverongaps=False, hovertemplate="Thật: %{y}<br>Dự đoán: %{x}<br>Số mẫu: %{z}<extra></extra>",
+        ))
+        fig.update_xaxes(title="Nhãn dự đoán")
+        fig.update_yaxes(autorange="reversed")
+        show(fig, "Confusion matrix từ artifact", "Nhãn thật")
+        editorial_table(matrix.rename_axis("Nhãn thật").reset_index())
+        with st.expander("Phạm vi ma trận nhầm lẫn", expanded=False):
+            st.write("Ma trận từ kết quả hiện có chỉ trình bày bốn nhãn được xuất. "
+                     "Chưa có bằng chứng đánh giá đầy đủ trên cả sáu cấp độ; các ô thiếu không tự coi bằng 0.")
+    st.markdown('<p class="ua-hint">Các chỉ số phân loại trên đây thuộc thang ngưỡng PM2.5 của nghiên cứu.</p>',
+                unsafe_allow_html=True)

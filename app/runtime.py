@@ -12,6 +12,12 @@ ROOT = Path(__file__).absolute().parent.parent
 DATA_PATH = ROOT / "data" / "processed" / "openaq_cmt8_preprocessed.csv"
 MODEL_PATH = ROOT / "artifacts" / "models" / "xgb_regressor.json"
 METRICS_PATH = ROOT / "artifacts" / "metrics" / "regression_comparison.csv"
+LSTM_PATH = ROOT / "artifacts" / "models" / "lstm_regressor.pt"
+LSTM_CONFIG_PATH = ROOT / "artifacts" / "models" / "lstm_config.json"
+SCALER_X_PATH = ROOT / "artifacts" / "models" / "scaler_x.joblib"
+SCALER_Y_PATH = ROOT / "artifacts" / "models" / "scaler_y.joblib"
+CLASSIFICATION_PATH = ROOT / "artifacts" / "metrics" / "classification_comparison.csv"
+CONFUSION_PATH = ROOT / "artifacts" / "metrics" / "confusion_matrix_test.csv"
 
 
 def file_version(path: Path) -> tuple[int, int]:
@@ -65,3 +71,42 @@ def read_model(path: str, version: tuple[int, int]) -> ModelHandle:
     if objective != "reg:squarederror":
         raise ValidationError("Checkpoint không có objective reg:squarederror như đường training đã khảo sát.")
     return ModelHandle(model, named_features=names is not None)
+
+
+@st.cache_resource(show_spinner=False, max_entries=2)
+def read_lstm(versions: tuple) -> object:
+    """Only fixed project paths, never uploaded joblib/torch files.
+
+    versions includes all four files, so replacing either scaler invalidates
+    the resource. Called only after the user selects LSTM at runtime.
+    """
+    import inspect
+    import json
+    import joblib
+    import torch
+    from src.air_quality_mining.models import LSTMRegressor
+    from app.lstm import LSTMHandle, validate_config
+
+    with LSTM_CONFIG_PATH.open(encoding="utf-8") as source:
+        config = validate_config(json.load(source))
+    model = LSTMRegressor(**{key: config[key] for key in ("input_dim", "hidden_dim", "num_layers", "dropout")})
+    kwargs = {"map_location": "cpu"}
+    if "weights_only" in inspect.signature(torch.load).parameters:
+        kwargs["weights_only"] = True
+    # On old torch only the fixed, trusted project checkpoint may be unpickled.
+    state = torch.load(str(LSTM_PATH), **kwargs)
+    model.load_state_dict(state, strict=True)
+    model.to("cpu")
+    return LSTMHandle(model, joblib.load(SCALER_X_PATH), joblib.load(SCALER_Y_PATH), config)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def read_classification(path: str, version: tuple[int, int]) -> pd.DataFrame:
+    from app.analytics import validate_classification
+    return validate_classification(pd.read_csv(path))
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def read_confusion(path: str, version: tuple[int, int]) -> pd.DataFrame:
+    from app.analytics import validate_confusion
+    return validate_confusion(pd.read_csv(path))

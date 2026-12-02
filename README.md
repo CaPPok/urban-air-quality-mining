@@ -1,141 +1,129 @@
 # Urban Air Quality Mining & AQI Prediction
 
-> **Bài tập lớn môn Khai phá dữ liệu (Data Mining — CO3029)**  
+> **Bài tập lớn môn Khai phá dữ liệu (CO3029)** · Dự báo PM2.5 giờ kế tiếp và phân loại mức ô nhiễm
 
-## 1. Tổng quan
+Dự án sử dụng dữ liệu quan trắc lịch sử từ **OpenAQ** để khám phá chất lượng không khí, huấn luyện các mô hình dự báo PM2.5 tại **t+1** và xây dựng dashboard **Streamlit** với XGBoost, LSTM, AQI PM2.5 ước tính và khuyến nghị sức khỏe.
 
-Dự án phân tích dữ liệu quan trắc không khí đô thị, dự báo nồng độ bụi mịn **PM2.5 ở giờ kế tiếp** và định hướng phân loại mức ô nhiễm theo chỉ số **AQI**. có giao diện demo để xem dữ liệu, chọn trạm đo và thực hiện dự báo từ mô hình đã huấn luyện.
+## 1. Chạy Web demo
 
-**Mục tiêu nghiệp vụ:** hỗ trợ giám sát chất lượng không khí, trực quan hóa xu hướng, đưa ra cảnh báo sớm cho cộng đồng theo chuẩn AQI được xác minh.
-
-**Phạm vi:**
-
-- Dữ liệu lịch sử: **CMT8, HCMC, VietNam** tại [OpenAQ](https://explore.openaq.org/locations/3276359), quan trắc theo giờ. CSV hiện có PM1, PM2.5, PM10, độ ẩm tương đối, nhiệt độ và số hạt PM0.3; metadata tên vị trí/tọa độ thay đổi giữa hai đoạn. CSV không có áp suất, điểm sương, gió hay mưa và PM10 chỉ có độ phủ một phần.
-- Hồi quy: dự báo PM2.5 tại `t+1` từ dữ liệu có đến `t`.
-- Các mô hình mục tiêu: **baseline persistence, Random Forest Regressor, XGBoost Regressor, LSTM**.
-- Phân loại: 6 mức **Tốt / Trung bình / Kém / Xấu / Rất xấu / Nguy hại** theo AQI được lựa chọn và cấu hình có nguồn.
-- Thước đo hồi quy: **RMSE, MAE, R²**; phân loại AQI: **Macro-F1, Confusion Matrix**.
-- Giao diện demo: Streamlit, biểu đồ PM2.5, dự báo từ mô hình, bản đồ nếu cung cấp tọa độ trạm.
-
-## 2. Cấu trúc thư mục
-
-```text
-urban_air_quality_mining/
-├── app/                            # Dashboard minh họa        
-├── artifacts/                      # Kết quả huấn luyện và đánh giá mô hình
-│   ├── models/                     
-│   ├── metrics/                    
-│   └── figures/                    
-├── data/                           # Dataset
-├── notebooks/                      #               
-├── reports/                        # Báo cáo tổng hợp
-├── scripts/                        # Các script chạy pipeline
-├── src/                            # Mã nguồn chính  
-│   ├── air_quality_mining/    
-│   ├── eda_workflow                   
-│   ├── preprocessing/                               
-├── tests/                          # Unit test      
-├── .gitignore
-├── README.md
-└── requirements.txt                # Thư viện cài đặt
-```
-
-## 3. Chuẩn bị môi trường
+Thực hiện tại **thư mục gốc repository**:
 
 ```bash
-# Tại thư mục gốc repository
+# Tạo và kích hoạt môi trường ảo (thực hiện một lần)
 python -m venv .venv
+```
 
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
+- **Windows PowerShell:** `.venv\Scripts\Activate.ps1`
+- **macOS/Linux:** `source .venv/bin/activate`
 
-# hoặc 
-# Linux/macOS
-source .venv/bin/activate
-
-python -m pip install --upgrade pip
+```bash
 python -m pip install -r requirements.txt
-```
-
-## 4. Chuẩn bị dữ liệu
-
-Nguồn: **CMT8, HCMC, VietNam** (location ID `3276359`) trên [OpenAQ](https://explore.openaq.org/locations/3276359), gồm gần 2 năm dữ liệu khả dụng.
-
-Các file nén theo ngày được lưu trong `data/raw/openaq_cmt8_2y/`. Sau khi gộp, dữ liệu giờ dạng rộng nằm tại `data/raw/openaq_cmt8_2y_hourly.csv`.
-
-CSV đã gộp gồm thời gian, location/coordinates, PM1, PM2.5, PM10, độ ẩm tương đối, nhiệt độ và số hạt PM0.3. Location metadata thay đổi trong giai đoạn dữ liệu; PM10 chỉ có một phần thời gian. Các giờ thiếu được giữ trống, chưa xử lý.
-
-Các script trong `scripts/` dùng để chạy pipeline có thể tái lập; biểu đồ và bảng kết quả được lưu trong `artifacts/` để dùng khi báo cáo. Nhóm script chuẩn bị dữ liệu nằm riêng trong `scripts/prepare-dataset/`.
-
-Tải bản OpenAQ gần 2 năm hiện có và tạo file dataset CSV gộp bằng hai lệnh sau:
-
-```bash
-python3 scripts/prepare-dataset/download_openaq_archive.py
-python3 scripts/prepare-dataset/merge_openaq_archive.py
-```
-
-Các bước EDA và tiền xử lý sẽ dùng `data/raw/openaq_cmt8_2y_hourly.csv` làm dữ liệu để chạy.
-
-### Chạy EDA và tiền xử lý
-
-Từ thư mục gốc repository, sau khi kích hoạt `.venv`, chạy:
-
-```bash
-python3 -m pip install -r requirements.txt
-python3 scripts/eda.py
-```
-
-Pipeline lưu dữ liệu đã chuẩn hóa, đặc trưng ứng viên và cột kiểm toán tại `data/processed/openaq_cmt8_preprocessed.csv`; bảng `data/processed/openaq_cmt8_model_ready.csv` chỉ gồm 7 đặc trưng nền tảng, nhãn PM2.5 đo thật ở giờ kế tiếp và thông tin phân chia train/validation/test theo thời gian. Cột `split` dùng để chia tập (theo thời gian), không phải đầu vào mô hình.
-
-Đoạn vị trí ban đầu (`One Verandah Ciel 13th floor-3246311`) được giữ trong dữ liệu tiền xử lý và EDA để truy vết, nhưng loại khỏi `model_ready`. Metadata và tọa độ của đoạn này khác với CMT8 hiện tại; dù OpenAQ giữ cùng `location_id` nhưng đoạn cũ chỉ đóng góp 7,64% số hàng đủ điều kiện trước khi loại. Loại đoạn này giúp tránh khả năng trộn dữ liệu từ hai vị trí địa lý khác nhau.
-
-Quy trình điền xuôi đầu vào tối đa 2 giờ; ngưỡng này chỉ áp dụng cho feature đầu vào tức thời. Trung bình trượt PM2.5 được tính riêng từ số đo gốc trong cửa sổ 24 giờ và yêu cầu ít nhất 18 quan trắc thật (75% độ phủ), để hạn chế tính trung bình trên cửa sổ thiếu nhiều dữ liệu. Nhãn giờ kế tiếp không được nội suy. Ngoại biên được đánh dấu để rà soát, không tự động xóa hay chỉnh sửa. Bảy đặc trưng nền tảng gồm PM2.5 hiện tại, trung bình trượt PM2.5 24 giờ, nhiệt độ và các cặp sin/cos giờ, tháng. Hình và bảng EDA được lưu trong `artifacts/figures/` và `artifacts/metrics/`; phân tích tương quan chỉ mang tính mô tả.
-
-## 5. Chạy giao diện demo
-
-```bash
 python -m streamlit run app/streamlit_app.py
 ```
 
-## 6. Quy trình phương pháp
+> [!IMPORTANT]
+> Web demo cần dữ liệu tại `data/processed/openaq_cmt8_preprocessed.csv` và checkpoint trong `artifacts/models/`. Nếu chưa có, hãy thực hiện **mục 2–3** trước. Để chạy LSTM, cần thêm checkpoint, config, hai scaler và các thư viện trong `requirements.txt` (nếu môi trường hiện tại chưa có).
 
-```text
-Dữ liệu theo giờ & trạm đo
-           │
-           ▼
-Khám phá / EDA / kiểm tra khuyết & ngoại biên
-           │
-           ▼
-Tiền xử lý và tạo đặc trưng từ quá khứ (lag, rolling 24h)
-           │
-           ▼
-Chia train / validation / test theo thời gian
-           │
-           ├── Baseline persistence
-           ├── Random Forest Regressor
-           ├── XGBoost Regressor
-           └── LSTM (TODO)
-           │
-           ▼
-TimeSeriesSplit + tuning + RMSE / MAE / R²
-           │
-           ▼
-Chọn mô hình theo validation; báo cáo test cuối
-           │
-           ▼
-PM2.5 dự báo → trung bình 24h → AQI đã chuẩn hóa (TODO kiểm chứng)
-           │
-           ▼
-Macro-F1 / confusion matrix (TODO) → Dashboard Streamlit
+Dashboard gồm **Tổng quan**, **Khám phá dữ liệu**, **Dự báo** và **Insights**. Chế độ dự báo hỗ trợ XGBoost/LSTM trên dữ liệu lịch sử, so sánh mô hình và CSV batch cho XGBoost; trang Insights có kết quả đánh giá và giải thích XGBoost bằng SHAP.
+
+## 2. Nguồn dataset và cách tải
+
+- **Nguồn:** [OpenAQ – location 3276359](https://explore.openaq.org/locations/3276359), TP. Hồ Chí Minh, Việt Nam.
+- **Dữ liệu:** quan trắc theo giờ, gồm PM1, PM2.5, PM10, nhiệt độ, độ ẩm tương đối và số hạt PM0.3 (độ phủ tùy thông số).
+- **Phạm vi thời gian:** 19/11/2024 – 11/11/2026 theo bản dữ liệu nhóm sử dụng.
+
+Tải dữ liệu lưu trữ và gộp thành CSV theo giờ:
+
+```bash
+python scripts/prepare-dataset/download_openaq_archive.py
+python scripts/prepare-dataset/merge_openaq_archive.py
 ```
 
-**Tránh rò rỉ dữ liệu:**
+**Đường dẫn đầu ra:** `data/raw/openaq_cmt8_2y_hourly.csv` (dữ liệu lưu trữ tải về ở `data/raw/openaq_cmt8_2y/`).
 
-- Đầu vào giờ t chỉ được dùng thông tin ≤ t; nhãn là PM2.5 đo thật của giờ t+1.
-- Không shuffle train/test, không dùng dữ liệu tương lai để nội suy mẫu huấn luyện hoặc fit scaler/imputer.
-- Với nhiều trạm tại cùng giờ, CV được chia theo *timestamp*, không phải chia ngẫu nhiên theo hàng.
-- Không tuning hyperparameter dựa trên test.
-- Đối với AQI dự báo của giờ t+1, cần đủ số đo liên tiếp cho trung bình PM2.5 24 giờ và quy tắc tính từ chuẩn chính thức.
+> [!NOTE]
+> Dữ liệu có **hai giai đoạn metadata/vị trí** không trùng thời gian. Cả hai được giữ để EDA; chỉ đoạn **CMT8** được chọn cho huấn luyện và dự báo. Đây là dữ liệu **lịch sử**, không phải nguồn quan trắc realtime.
+
+## 3. Chạy EDA, tiền xử lý, Modeling và Evaluation
+
+Các lệnh dưới đây chạy **theo thứ tự**, từ thư mục gốc repository sau khi cài dependencies ở mục 1:
+
+| Bước | Lệnh chạy | Đầu ra chính |
+|---|---|---|
+| **EDA + Preprocessing** | `python scripts/eda.py` | `data/processed/` và thống kê, biểu đồ EDA trong `artifacts/` |
+| **Modeling / Training** | `python scripts/train.py` | Checkpoints/scalers trong `artifacts/models/` |
+| **Evaluation** | `python scripts/evaluate.py` | Bảng metrics và hình đánh giá trong `artifacts/metrics/`, `artifacts/figures/` |
+| **Web demo** | `python -m streamlit run app/streamlit_app.py` | Dashboard tương tác |
+
+> [!TIP]
+> `scripts/eda.py` đã thực hiện **cả EDA lẫn tiền xử lý**, đồng thời tạo `openaq_cmt8_preprocessed.csv` và `openaq_cmt8_model_ready.csv`. Không cần chạy thêm một lệnh preprocessing riêng.
+
+> [!IMPORTANT]
+> `train.py` và `evaluate.py` có thể **ghi đè checkpoints, metrics và biểu đồ hiện có**. Nếu chỉ cần trình diễn web, hãy dùng artifacts đã huấn luyện, không chạy lại toàn bộ pipeline.
+
+## 4. Pipeline xử lý tổng thể
+
+```text
+OpenAQ (dữ liệu quan trắc theo giờ)
+                │
+                ▼
+     Tải & gộp CSV dữ liệu gốc
+                │
+                ▼
+      EDA + kiểm tra chất lượng
+                │
+                ▼
+ Tiền xử lý + tạo 7 đặc trưng nhân quả
+ (điền xuôi ngắn hạn, rolling 24 giờ,
+  nhiệt độ, đặc trưng chu kỳ giờ/tháng)
+                │
+                ▼
+    Chia train / validation / test
+             theo thời gian
+                │
+                ▼
+  Persistence / Ridge / RF / XGBoost / LSTM
+  + mô hình phân loại theo ngưỡng nghiên cứu
+                │
+                ▼
+      Evaluation & so sánh metrics
+                │
+                ▼
+  Dự báo PM2.5 (t+1) → cảnh báo PM2.5
+                │
+                ├── NowCast → AQI PM2.5 ước tính
+                │
+                └── Dashboard Streamlit / SHAP
+```
+
+> [!NOTE]
+> Dữ liệu đầu vào tại **t** chỉ sử dụng thông tin đến **t**; nhãn hồi quy là PM2.5 quan trắc tại **t+1**. Các chỉ số Macro-F1 hiện có đánh giá **phân mức PM2.5 theo ngưỡng nghiên cứu**, không phải đánh giá trực tiếp AQI NowCast.
+
+## 5. Cấu trúc repository
+
+```text
+urban_air_quality_mining/
+├── app/                  # Web Streamlit: dự báo, AQI, giải thích
+├── scripts/              # Script tải/gộp dữ liệu, EDA, train, evaluate
+├── data/
+│   ├── raw/              # Dữ liệu gốc
+│   └── processed/        # Dữ liệu tiền xử lý và model-ready
+├── src/                  # Xử lý dữ liệu và mô hình
+├── notebooks/            # Notebook thực nghiệm
+├── artifacts/
+│   ├── models/           # Checkpoint và scaler
+│   ├── metrics/          # Kết quả đánh giá
+│   └── figures/          # Hình, biểu đồ
+├── reports/              # Tài liệu và báo cáo
+└── tests/                # Kiểm thử
+```
+
+## 6. Phạm vi ứng dụng
+
+Web hỗ trợ **dự báo trên dữ liệu lịch sử tại CMT8**. Phần Tổng quan/EDA vẫn cho phép xem giai đoạn vị trí trước đó. Heatmap ngày × giờ mô tả diễn biến PM2.5 theo thời gian, **không phải bản đồ nhiệt không gian realtime**.
+
+> [!NOTE]
+> Ứng dụng hiển thị **AQI giờ ước tính riêng cho PM2.5** theo phương pháp VN-AQI; đây không phải VN-AQI tổng hợp chính thức của trạm. Thang phân mức nồng độ PM2.5 sử dụng trong Modeling được trình bày riêng.
 
 ## 7. Đánh giá và rubric
 
@@ -157,6 +145,10 @@ Báo cáo tại [`reports/REPORT.md`](reports/REPORT.md):
 4. **Kết quả và thảo luận**: bảng so sánh, biểu đồ, kết quả AQI, ảnh demo, hạn chế.
 5. **Kết luận và hướng phát triển đề tài**: đóng góp đã kiểm chứng, hạn chế, phát triển dữ liệu và triển khai.
 
-## 9. Giới hạn và hướng mở rộng
+## 9. Tài liệu tham khảo
 
-## 10. Tài liệu tham khảo
+1. **OpenAQ**. [Trạm dữ liệu OpenAQ – location 3276359](https://explore.openaq.org/locations/3276359) — nguồn dataset.
+2. **Tổng cục Môi trường (2019)**. [Quyết định 1459/QĐ-TCMT – Hướng dẫn tính toán và công bố VN-AQI](https://cem.gov.vn/storage/news_file_attach/QD%201459%20TCMT%20ngay%2012.11.2019%20AQI.pdf) — phương pháp AQI.
+3. **World Health Organization (WHO)**. [Personal interventions and risk communication on air pollution](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication) — tham khảo khuyến nghị sức khỏe.
+4. **Streamlit**. [Documentation](https://docs.streamlit.io/) — xây dựng dashboard.
+5. **XGBoost**. [Documentation](https://xgboost.readthedocs.io/en/stable/) — mô hình hồi quy và giải thích dự báo.

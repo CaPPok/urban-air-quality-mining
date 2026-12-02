@@ -49,7 +49,12 @@ def nowcast_pm25(newest_first) -> float | None:
     """12 hourly slots; at least 2 of first 3 must be valid. NaN means missing.
 
     Negative/infinite concentrations are rejected, not treated as zero. The
-    all-zero case uses w=1 (constant-series limit) to avoid undefined 0/0.
+    all-zero case returns 0 (constant-series limit) to avoid undefined 0/0.
+
+    QD 1459/QD-TCMT, section 2.2.1(a) has two DIFFERENT formulas:
+      * w > 0.5: weighted mean normalized by the sum of valid weights;
+      * w = 0.5: sum(0.5 ** i * c_i), i = 1..12, WITHOUT normalization.
+    For missing c_i the term is zero but its hour position is not shifted.
     """
     values = np.asarray(newest_first, dtype=float)
     if values.shape != (12,):
@@ -60,9 +65,18 @@ def nowcast_pm25(newest_first) -> float | None:
     if valid[:3].sum() < 2:
         return None
     maximum = values[valid].max()
-    weight = 1.0 if maximum == 0 else max(.5, float(values[valid].min() / maximum))
+    if maximum == 0:
+        # Every valid hour is zero; w*=0/0 is undefined but NowCast is 0.
+        return 0.0
+    weight = max(.5, float(values[valid].min() / maximum))
+    if weight == .5:
+        # QD 1459, section 2.2.1(a): unlike w > .5, NO denominator.
+        # Exponents are 1..12; missing hours contribute zero at their own age.
+        weights = .5 ** np.arange(1, 13)
+        return float(np.sum(weights[valid] * values[valid]))
     weights = weight ** np.arange(12)
-    # Mask both numerator and denominator, without compacting hourly positions.
+    # The normalized formula applies ONLY when w > 0.5.
+    # Mask both numerator and denominator, preserving the real hour gaps.
     return float(np.sum(weights[valid] * values[valid]) / weights[valid].sum())
 
 

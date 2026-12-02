@@ -46,6 +46,12 @@ class ModelHandle:
         with self.lock:
             return self.model.predict(x)
 
+    def explain(self, row):
+        """TreeSHAP for exactly one row, under the same lock as inference."""
+        from app.explain import explain_xgboost
+        with self.lock:
+            return explain_xgboost(self.model, row)
+
     def importance(self):
         with self.lock:
             values = np.asarray(self.model.feature_importances_, dtype=float)

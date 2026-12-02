@@ -12,7 +12,8 @@ from app.core import (FEATURES, HEALTH_SOURCE, LEVELS, MODELING_LOCATION, PM25,
                       predict_checked, replay_features, segment_coordinates,
                       warning_level)
 from app.presentation import (GREEN, editorial_table, hero, series_chart, show,
-                              overview_hero, fact_strip, aside_note, temporal_heatmap_chart)
+                              overview_hero, fact_strip, aside_note, temporal_heatmap_chart,
+                              shap_contribution_chart)
 from app.runtime import (DATA_PATH, METRICS_PATH, MODEL_PATH, file_version,
                          read_metrics, read_model, read_observations,
                          LSTM_PATH, LSTM_CONFIG_PATH, SCALER_X_PATH, SCALER_Y_PATH,
@@ -196,7 +197,7 @@ def overview():
 
 
 def exploration():
-    hero("02 / DATA EXPLORATION", "Khám phá dữ liệu,", "hiểu bối cảnh.",
+    hero("02 / DATA EXPLORATION", "Khám phá dữ liệu", "",
          "Tách số đo thật khỏi giá trị điền nhân quả để thấy điều mô hình thực sự được cung cấp.")
     data=load("data")
     if data is None:return
@@ -248,9 +249,9 @@ def research_notice():
                 "Mức cảnh báo": [v.label for v in LEVELS],
             }))
             st.markdown(
-                "Các mức này dựa trên **ngưỡng nồng độ PM2.5 của nghiên cứu**, "
-                "khác với cách tính VN-AQI. "
-                f"[Hướng dẫn giảm phơi nhiễm của WHO]({HEALTH_SOURCE})."
+                "Thang này phân mức trực tiếp từ nồng độ PM2.5 cho bài toán phân loại; "
+                "**AQI PM2.5 ước tính** được tính riêng theo phương pháp VN-AQI. "
+                f"[Hướng dẫn sức khỏe của WHO]({HEALTH_SOURCE})."
             )
 
 
@@ -485,11 +486,14 @@ def batch(model):
 
 
 def prediction():
-    introduction, setup = st.columns([1.5, 1], gap="large")
-    with introduction:
-        hero("03 / PREDICTION & WARNING", "Dự báo PM2.5", "và cảnh báo.",
-             "Dự báo PM2.5 giờ kế tiếp, so sánh hai mô hình và xem khuyến nghị sức khỏe tại trạm CMT8.")
-    with setup:
+    hero("03 / PREDICTION & WARNING", "Dự báo PM2.5", "và cảnh báo",
+         "Dự báo PM2.5 giờ kế tiếp, so sánh hai mô hình và xem khuyến nghị sức khỏe tại trạm CMT8.")
+
+    # The mode and model selectors share one toolbar row beneath the hero.
+    # Keeping mode at the top-right of a two-column hero left a large, empty
+    # region between it and the historical forecast settings below.
+    model_col, mode_col = st.columns([1.55, 1], gap="large")
+    with mode_col:
         st.markdown('<div class="ua-mini-eyebrow">Chế độ dự báo</div>', unsafe_allow_html=True)
         mode = editorial_choice(
             "Chế độ dự báo",
@@ -497,19 +501,22 @@ def prediction():
             "ua_prediction_mode",
         )
 
-
     if mode == "Historical replay":
-        model_mode = editorial_choice(
-            "Mô hình", (("XGBoost", "xgb"), ("LSTM", "lstm"), ("So sánh hai mô hình", "compare")),
-            "ua_prediction_model",
-        )
+        with model_col:
+            st.markdown('<div class="ua-mini-eyebrow">Mô hình dự báo</div>', unsafe_allow_html=True)
+            model_mode = editorial_choice(
+                "Mô hình", (("XGBoost", "xgb"), ("LSTM", "lstm"), ("So sánh hai mô hình", "compare")),
+                "ua_prediction_model",
+            )
         handles = {name: load("model" if name == "XGBoost" else "lstm") for name in selected_models(model_mode)}
         xgb = handles.get("XGBoost")
         if xgb is not None and not xgb.named_features:
             st.warning("Checkpoint XGBoost không lưu tên features; cần đối chiếu provenance thứ tự 7 cột.")
         historical(handles)
     else:
-        st.markdown('<p class="ua-hint">Dự báo nhiều dòng dữ liệu bằng XGBoost từ tệp CSV.</p>', unsafe_allow_html=True)
+        with model_col:
+            st.markdown('<div class="ua-mini-eyebrow">Mô hình dự báo</div>', unsafe_allow_html=True)
+            st.markdown('<p class="ua-hint">XGBoost · Dự báo theo tệp CSV</p>', unsafe_allow_html=True)
         model = load("model")
         if model is not None and not model.named_features:
             st.warning("Checkpoint XGBoost không lưu tên features; cần đối chiếu provenance thứ tự 7 cột.")
@@ -551,7 +558,7 @@ def prediction():
 
 
 def insights():
-    hero("04 / MODEL INSIGHTS", "Hiệu năng mô hình,", "có bằng chứng.",
+    hero("04 / MODEL INSIGHTS", "Hiệu năng mô hình", "",
          "So sánh kết quả dự báo và khám phá vai trò của các đặc trưng trong từng mô hình.")
     metrics = load("metrics")
     if metrics is not None:
@@ -595,6 +602,8 @@ def insights():
                 st.markdown('<p class="ua-hint">Mức độ đóng góp đặc trưng theo mô hình, không suy ra quan hệ nhân quả.</p>', unsafe_allow_html=True)
             except Exception as exc:
                 st.error(f"Không đọc được feature importance: {exc}")
+    _shap_insights(model)
+
     with st.expander("Phương pháp và giới hạn đánh giá", expanded=False):
         st.markdown(
             "Các chỉ số được đọc từ kết quả đánh giá đã lưu, không huấn luyện lại. "
@@ -603,6 +612,89 @@ def insights():
             "LSTM đã có dự báo hồi cứu, nhưng kiểm tra chuỗi tại inference không khắc phục sai lệch trong quá trình training cũ."
         )
     classification_insights()
+
+
+def _shap_insights(model) -> None:
+    """Explain a model prediction at a user-selected historical origin."""
+    st.subheader("Điều gì ảnh hưởng đến một dự báo?")
+    st.markdown(
+        '<p class="ua-hint">Chọn một giờ quan trắc để xem bảy đặc trưng đẩy dự báo '
+        'PM2.5 lên hoặc xuống so với giá trị nền của XGBoost.</p>',
+        unsafe_allow_html=True,
+    )
+    if model is None:
+        return
+    if not model.named_features:
+        st.info("Checkpoint XGBoost thiếu tên đặc trưng nên chưa thể giải thích từng đóng góp.")
+        return
+    data = load("data")
+    if data is None:
+        return
+    relevant = data.loc[data.location == MODELING_LOCATION]
+    if relevant.empty:
+        st.info("Chưa có dữ liệu tại vị trí mà mô hình được huấn luyện.")
+        return
+    # Model was trained at one segment. A segment chooser remains available
+    # if more than one segment is eventually present at this same location.
+    if relevant.location_segment_id.nunique() > 1:
+        segment = select_segment(relevant, "shap_segment", modeling_only=True)
+        if segment is None:
+            return
+    else:
+        segment = relevant
+
+    available = eligible_origins(segment)
+    if available.empty:
+        st.info("Không tìm thấy thời điểm có đủ bảy đặc trưng đầu vào.")
+        return
+    chosen_day_col, chosen_time_col, run_col = st.columns([1.15, 1.15, .85], gap="medium")
+    with chosen_day_col:
+        days = sorted(available.datetime.dt.date.unique())
+        day = st.selectbox("Ngày quan trắc", days, index=len(days)-1,
+                           format_func=lambda d: d.strftime("%d/%m/%Y"), key="ua_shap_day")
+    with chosen_time_col:
+        origins = available.loc[available.datetime.dt.date == day, "datetime"].tolist()
+        origin = st.selectbox("Giờ quan trắc · UTC+7", origins,
+                              format_func=lambda ts: ts.strftime("%H:%M"), key="ua_shap_origin")
+    with run_col:
+        st.markdown('<div class="ua-mini-eyebrow">&nbsp;</div>', unsafe_allow_html=True)
+        run_explain = st.button("Giải thích dự báo", key="ua_shap_run",
+                                type="primary", width="stretch")
+    if not run_explain:
+        return
+    try:
+        row = replay_features(segment, origin)
+        explanation = model.explain(row)
+    except (ValidationError, ValueError) as exc:
+        st.info(f"Không thể giải thích tại thời điểm này: {exc}")
+        return
+    except Exception:
+        st.warning("Chưa thể giải thích dự báo. Hãy kiểm tra dữ liệu và checkpoint XGBoost.")
+        return
+
+    st.markdown(
+        f'<p class="ua-record-meta">Dự báo cho '
+        f'{origin + pd.Timedelta(hours=1):%d/%m/%Y %H:%M} · UTC+7</p>',
+        unsafe_allow_html=True,
+    )
+    left, right = st.columns([1.7, .8], gap="large")
+    with left:
+        st.markdown('<div class="ua-chart-heading">Đóng góp SHAP của từng đặc trưng</div>',
+                    unsafe_allow_html=True)
+        st.plotly_chart(shap_contribution_chart(explanation.contributions), width="stretch",
+                        config={"displaylogo": False, "responsive": True})
+    with right:
+        st.metric("Giá trị nền", f"{explanation.baseline_pm25:.2f} µg/m³")
+        st.metric("Dự báo PM2.5 t+1", f"{explanation.predicted_pm25:.2f} µg/m³")
+        st.markdown(
+            '<p class="ua-hint">Thanh xanh đẩy dự báo lên; thanh nâu kéo dự báo xuống. '
+            'Giá trị nền + tổng đóng góp = dự báo.</p>', unsafe_allow_html=True
+        )
+    with st.expander("Xem bảy đóng góp SHAP", expanded=False):
+        details = explanation.contributions.rename(columns={
+            "Feature": "Đặc trưng", "Value": "Giá trị đầu vào",
+            "SHAP": "Đóng góp SHAP (µg/m³)"})
+        editorial_table(details, caption="SHAP giải thích dự báo của mô hình, không chứng minh quan hệ nhân quả.")
 
 
 def classification_insights():

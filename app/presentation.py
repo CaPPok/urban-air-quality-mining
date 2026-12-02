@@ -145,13 +145,14 @@ button:focus-visible, a:focus-visible {
   letter-spacing:.12em;text-transform:uppercase;margin:0 0 .72rem;
 }
 .ua-hero-title {
-  font-family:var(--ua-heading) !important;color:var(--ua-ink);
-  font-size:clamp(2.2rem,3.1vw,3.25rem);
+  font-family:var(--ua-heading) !important;color:var(--ua-forest-deep);
+  font-size:clamp(2.1rem,2.95vw,3.05rem);
   font-weight:750;letter-spacing:-.048em;line-height:1.16;
   margin:0 0 .7rem;overflow-wrap:normal;
 }
-.ua-hero-title .ua-title-line {display:block;}
-.ua-hero-title .ua-title-accent {color:var(--ua-forest);}
+/* Headline is a continuous sentence, rather than two forced lines. */
+.ua-hero-title .ua-title-line {display:inline;}
+.ua-hero-title .ua-title-accent {color:var(--ua-forest-deep);}
 .ua-deck {
   max-width:840px;margin:0;
   color:#4F6258 !important;font-size:1rem;
@@ -162,8 +163,9 @@ button:focus-visible, a:focus-visible {
   gap:3.2rem;align-items:center;padding:1.1rem 0 1.55rem;
   border-bottom:1px solid var(--ua-line);margin-bottom:1.05rem;}
 .ua-lead-grid .ua-hero {padding:0;max-width:100%;}
-.ua-lead-grid .ua-title-line {white-space:normal!important;}
-.ua-lead-grid .ua-hero-title {font-size:clamp(2.25rem,3.4vw,3.55rem);line-height:1.12;margin-bottom:.7rem;}
+.ua-lead-grid .ua-title-line {white-space:inherit!important;}
+/* The overview shares its hero row with the PM2.5 editorial aside. */
+.ua-lead-grid .ua-hero-title {font-size:clamp(2rem,2.65vw,3.1rem);line-height:1.2;margin-bottom:.7rem;}
 .ua-lead-aside {border-left:1px solid #C7D4CC;padding-left:2.1rem;min-height:130px;
   display:flex;flex-direction:column;justify-content:center;}
 .ua-lead-aside strong {font-family:var(--ua-heading);font-size:clamp(2.75rem,4.4vw,4.5rem);
@@ -386,13 +388,14 @@ button:focus-visible, a:focus-visible {
   .st-key-ua_site_header [data-testid="column"]:first-child {flex-basis:100%!important;}
   .st-key-ua_site_header [data-testid="column"]:last-child {display:none!important;}
   .ua-lead-grid {gap:1.4rem;}
-  .ua-lead-grid .ua-hero-title {font-size:clamp(2.15rem,4vw,3rem);}
+  .ua-lead-grid .ua-hero-title {font-size:clamp(1.65rem,2.75vw,2.3rem);white-space:normal;}
 }
 @media (min-width:741px) and (max-width:1120px) {
   .block-container, [data-testid="stMainBlockContainer"] {padding-top:9.1rem!important;}
 }
 @media (min-width: 1121px) {
-  .ua-hero-title .ua-title-line {white-space:nowrap;}
+  .ua-hero-title {white-space:nowrap;}
+  .ua-lead-grid .ua-hero-title {white-space:normal;}
 }
 @media (max-width:740px) {
   .block-container,[data-testid="stMainBlockContainer"] {
@@ -411,7 +414,7 @@ button:focus-visible, a:focus-visible {
   .ua-lead-aside {min-height:0;padding:.5rem 0 .3rem;border-left:0;border-top:1px solid var(--ua-line);}
   .ua-lead-aside strong {font-size:2rem;}
   .ua-hero {padding:.35rem 0 1rem;}
-  .ua-hero-title,.ua-lead-grid .ua-hero-title {font-size:clamp(1.9rem,7vw,2.55rem);line-height:1.18;}
+  .ua-hero-title,.ua-lead-grid .ua-hero-title {font-size:clamp(1.85rem,6.4vw,2.45rem);line-height:1.22;white-space:normal;}
   .ua-deck {font-size:.88rem;line-height:1.7;}
   .ua-facts {grid-template-columns:1fr;gap:.68rem;}
   .ua-fact+.ua-fact {border-left:0;padding-left:0;}
@@ -514,7 +517,7 @@ def hero(kicker: str, first_line: str, second_line: str, description: str) -> No
         f'<section class="ua-hero">'
         f'<div class="ua-eyebrow">{escape(kicker)}</div>'
         f'<div class="ua-hero-title" role="heading" aria-level="1">'
-        f'<span class="ua-title-line">{escape(first_line)}</span>'
+        f'<span class="ua-title-line">{escape(first_line)} </span>'
         f'<span class="ua-title-line ua-title-accent">{escape(second_line)}</span>'
         f'</div><p class="ua-deck">{escape(description)}</p></section>',
         unsafe_allow_html=True,
@@ -542,8 +545,8 @@ def overview_hero() -> None:
         '<div class="ua-hero">'
         '<div class="ua-eyebrow">01 / URBAN AIR QUALITY</div>'
         '<div class="ua-hero-title" role="heading" aria-level="1">'
-        '<span class="ua-title-line">Chất lượng không khí</span>'
-        '<span class="ua-title-line ua-title-accent">đô thị.</span></div>'
+        '<span class="ua-title-line">Chất lượng không khí </span>'
+        '<span class="ua-title-line ua-title-accent">đô thị</span></div>'
         '<p class="ua-deck">Theo dõi biến động nồng độ bụi mịn PM2.5 từ dữ liệu quan trắc lịch sử tại trạm CMT8, TP. Hồ Chí Minh.</p>'
         '</div>'
         '<div class="ua-lead-aside">'
@@ -641,6 +644,49 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
     if title:
         st.markdown(f'<div class="ua-chart-heading">{escape(title)}</div>', unsafe_allow_html=True)
     st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "responsive": True})
+
+
+SHAP_LABELS = {
+    "pm2_5_ug_m3_input_causal": "PM2.5 hiện tại",
+    "pm2_5_rolling24h_mean": "PM2.5 trung bình 24 giờ",
+    "temperature_c_input_causal": "Nhiệt độ",
+    "hour_sin": "Giờ (sin)",
+    "hour_cos": "Giờ (cos)",
+    "month_sin": "Tháng (sin)",
+    "month_cos": "Tháng (cos)",
+}
+
+
+def shap_contribution_chart(frame: pd.DataFrame) -> go.Figure:
+    """Local TreeSHAP values (µg/m³), with direction encoded by color."""
+    ordered = frame.assign(abs_shap=frame["SHAP"].abs()).sort_values("abs_shap")
+    values = ordered["SHAP"].to_numpy(float)
+    fig = go.Figure(go.Bar(
+        x=values,
+        y=[SHAP_LABELS.get(name, name) for name in ordered["Feature"]],
+        orientation="h",
+        marker=dict(color=[GREEN if v >= 0 else OCHRE for v in values]),
+        text=[f"{v:+.2f}" for v in values],
+        textposition="outside",
+        cliponaxis=False,
+        customdata=ordered[["Feature", "Value"]].to_numpy(),
+        hovertemplate=("%{customdata[0]}<br>Giá trị đầu vào: %{customdata[1]:.4f}"
+                       "<br>Đóng góp SHAP: %{x:+.3f} µg/m³<extra></extra>"),
+    ))
+    fig.update_layout(
+        template="plotly_white",
+        height=385,
+        margin=dict(l=14, r=44, t=15, b=50),
+        font=dict(family="Inter, Be Vietnam Pro, Segoe UI, Arial, sans-serif", color=INK, size=13),
+        paper_bgcolor="white", plot_bgcolor="white",
+        xaxis_title="Đóng góp vào dự báo PM2.5 (µg/m³)",
+        showlegend=False,
+    )
+    fig.update_xaxes(showgrid=True, gridcolor="#E8EEE9", zeroline=True,
+                     zerolinecolor="#81978A", zerolinewidth=1.3)
+    fig.update_yaxes(showgrid=False, categoryorder="array",
+                     categoryarray=list(ordered["Feature"].map(SHAP_LABELS).fillna(ordered["Feature"])))
+    return fig
 
 
 def series_chart(frame: pd.DataFrame, columns: dict[str, str]) -> go.Figure:

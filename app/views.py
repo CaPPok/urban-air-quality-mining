@@ -26,6 +26,31 @@ from app.aqi_display import interpolation_interval, level_class
 
 
 
+# Short labels are used only on chart axes; the full model names remain in
+# the reports/tables, with full text on hover for the classification chart.
+MODEL_AXIS_LABELS = {
+    "Persistence Baseline": "Persistence",
+    "Ridge Baseline": "Ridge",
+    "Random Forest Regressor": "Random Forest",
+    "XGBoost Regressor": "XGBoost",
+    "LSTM Regressor": "LSTM",
+    "Majority Class Baseline": "Majority",
+    "Persistence Baseline -> AQI Mapping": "Persistence · Map",
+    "Ridge Baseline -> AQI Mapping": "Ridge · Map",
+    "Random Forest Regressor -> AQI Mapping": "RF · Map",
+    "XGBoost Regressor -> AQI Mapping": "XGB · Map",
+    "LSTM Regressor -> AQI Mapping": "LSTM · Map",
+    "Random Forest Classifier (balanced)": "RF · Classifier",
+    "XGBoost Classifier": "XGB · Classifier",
+}
+
+
+def _short_model_axis(frame: pd.DataFrame) -> pd.DataFrame:
+    """Non-destructive model labels for plots; report metrics are unchanged."""
+    return frame.assign(Model_Axis=frame["Model"].map(
+        lambda name: MODEL_AXIS_LABELS.get(name, name)))
+
+
 def _set_editorial_choice(state_key: str, value: str) -> None:
     # Called before Streamlit's single automatic rerun; no explicit st.rerun().
     st.session_state[state_key] = value
@@ -638,8 +663,13 @@ def insights():
         chart_col, interpretation_col = st.columns([1.75, .85], gap="large")
         with chart_col:
             label = "R²" if metric == "R2" else metric
-            fig = px.bar(metrics, x="Model", y=f"{split}_{metric}",
-                         labels={"Model": "Mô hình", f"{split}_{metric}": label})
+            chart_frame = _short_model_axis(metrics)
+            fig = px.bar(chart_frame, x="Model_Axis", y=f"{split}_{metric}",
+                         custom_data=["Model"],
+                         labels={"Model_Axis": "Mô hình", f"{split}_{metric}": label})
+            fig.update_traces(hovertemplate="%{customdata[0]}<br>" +
+                              f"{label}: %{{y:.4f}}<extra></extra>")
+            fig.update_xaxes(tickangle=-20)
             show(fig, f"So sánh mô hình · {split} · {label}",
                  "µg/m³" if metric != "R2" else "R²")
         with interpretation_col:
@@ -802,8 +832,16 @@ def classification_insights():
         })
         editorial_table(classification_view,
                         caption="Kết quả phân loại trên tập Test; số liệu giữ nguyên từ báo cáo đánh giá.")
-        show(px.bar(classification, x="Model", y="Macro_F1", color="Approach",
-                    hover_data=["Accuracy", "Approach"]), "Macro-F1 theo phương pháp")
+        classification_plot = _short_model_axis(classification)
+        fig = px.bar(classification_plot, x="Model_Axis", y="Macro_F1", color="Approach",
+                     custom_data=["Model", "Accuracy"],
+                     labels={"Model_Axis": "Mô hình", "Macro_F1": "Macro-F1",
+                             "Approach": "Phương pháp"},
+                     category_orders={"Model_Axis": list(classification_plot["Model_Axis"])})
+        fig.update_traces(hovertemplate=("%{customdata[0]}<br>Macro-F1: %{y:.4f}"
+                                         "<br>Accuracy: %{customdata[1]:.4f}<extra></extra>"))
+        fig.update_xaxes(tickangle=-20)
+        show(fig, "Macro-F1 theo phương pháp")
     with st.expander("Cách đọc kết quả phân loại", expanded=False):
         st.write("Phân loại trực tiếp dự đoán nhãn; ánh xạ ngưỡng suy ra mức từ dự báo PM2.5. "
                  "Các chỉ số trong bảng phản ánh bộ nhãn nghiên cứu, không phải đánh giá cho AQI NowCast mới.")

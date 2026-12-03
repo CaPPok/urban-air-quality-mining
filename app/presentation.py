@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from html import escape
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -726,11 +727,74 @@ def editorial_table(frame: pd.DataFrame, caption: str | None = None) -> None:
     )
 
 
+def _numeric_bar_extent(fig: go.Figure, orientation: str) -> tuple[float, float] | None:
+    """Return numeric bar bounds; ignore invalid values, never infer a histogram's bins."""
+    batches = []
+    for trace in fig.data:
+        if not isinstance(trace, go.Bar):
+            continue
+        if (trace.orientation or "v") != orientation:
+            continue
+        raw = trace.x if orientation == "h" else trace.y
+        if raw is None:
+            continue
+        try:
+            numbers = np.asarray(raw, dtype=float).reshape(-1)
+        except (ValueError, TypeError):
+            continue
+        numbers = numbers[np.isfinite(numbers)]
+        if numbers.size:
+            batches.append(numbers)
+    if not batches:
+        return None
+    numbers = np.concatenate(batches)
+    return float(numbers.min()), float(numbers.max())
+
+
+def _bar_text(value: float, dense: bool = False) -> str:
+    """Compact plot labels; numeric hover values still retain full precision."""
+    if not np.isfinite(value):
+        return ""
+    if abs(value) < 1 and value != 0:
+        digits = 4 if abs(value) < .01 else 3
+        return f"{value:.{digits}f}"
+    return f"{value:.1f}" if dense else f"{value:.2f}"
+
+
 def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) -> None:
-    """Color-normalized, readable Plotly charts."""
+    """Show editorial Plotly charts with outside values and a true zero bar baseline.
+
+    Applies to nonnegative column/bar charts only. Line plots, heatmaps and
+    SHAP's separate signed bar chart retain their original coordinate scales.
+    """
+    is_map = any(getattr(trace, "type", None) in ("scattermap", "scattermapbox")
+                 for trace in fig.data)
+    bars = [trace for trace in fig.data if isinstance(trace, go.Bar)]
+    columns = [t for t in bars if (t.orientation or "v") != "h"]
+    rows = [t for t in bars if (t.orientation or "v") == "h"]
+    has_histogram = any(isinstance(t, go.Histogram) for t in fig.data)
+    legend_visible = len(fig.data) > 1 and any(t.showlegend is not False for t in fig.data)
+    count = max((len(t.x) for t in columns if t.x is not None), default=0)
+    is_many_columns = count > 12
+
     for i, trace in enumerate(fig.data):
         picked = COLORS[i % len(COLORS)]
-        if isinstance(trace, (go.Bar, go.Histogram)):
+        if isinstance(trace, go.Bar):
+            horizontal = (trace.orientation or "v") == "h"
+            raw = trace.x if horizontal else trace.y
+            if raw is not None:
+                try:
+                    values = np.asarray(raw, dtype=float)
+                    dense = len(values) > 12
+                    labels = [_bar_text(float(v), dense) for v in values]
+                    trace.update(text=labels, textposition="outside",
+                                 textfont=dict(size=10 if dense else 12, color=INK),
+                                 cliponaxis=False)
+                except (TypeError, ValueError):
+                    pass
+            trace.update(marker_color=picked)
+        elif isinstance(trace, go.Histogram):
+            # Histograms with 40+ computed bins would be unreadable with every bin labelled.
             trace.update(marker_color=picked)
         elif isinstance(trace, go.Scatter):
             if "lines" in (trace.mode or ""):
@@ -739,21 +803,63 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
                 trace.marker.color is None or str(trace.marker.color).lower() in ("#636efa", "#1f77b4")
             ):
                 trace.update(marker_color=picked)
-    is_map = any(getattr(trace, "type", None) in ("scattermap", "scattermapbox") for trace in fig.data)
+
+    # Leave enough *plot-area* headroom for text above the columns, rather
+    # than moving the axis below 0 (the original visual bug).
+    vertical_extent = _numeric_bar_extent(fig, "v") if columns else None
+    horizontal_extent = _numeric_bar_extent(fig, "h") if rows else None
+    tall_bars = bool(columns and count >= 5)
     fig.update_layout(
         template="plotly_white", title=None,
-        height=350 if not is_map else 315,
+        height=(405 if tall_bars else (380 if bars else 350)) if not is_map else 315,
         colorway=COLORS,
-        margin=dict(l=14, r=14, t=22, b=42 if not is_map else 5),
+        margin=dict(l=18, r=66 if rows else 20,
+                    t=85 if legend_visible else (46 if bars else 34),
+                    b=100 if tall_bars and not is_many_columns else (58 if bars else (42 if not is_map else 5))),
         font=dict(family="Inter, Be Vietnam Pro, Segoe UI, Arial, sans-serif", color=INK, size=12),
         paper_bgcolor="white", plot_bgcolor="white",
-        legend=dict(orientation="h", y=1.12, x=0, bgcolor="rgba(0,0,0,0)"),
+        legend=dict(orientation="h", x=0, xanchor="left", y=1.04,
+                    yanchor="bottom", title_text="", bgcolor="rgba(0,0,0,0)"),
         yaxis_title=ytitle if not is_map else None,
         hoverlabel=dict(font=dict(family="Inter, Be Vietnam Pro, Segoe UI, Arial, sans-serif")),
     )
     if not is_map:
         fig.update_xaxes(showgrid=False, linecolor="#DCE4DE", ticks="outside", tickcolor="#DCE4DE")
-        fig.update_yaxes(gridcolor="#E8EEE9", zerolinecolor="#DCE4DE", linecolor="#DCE4DE")
+        fig.update_yaxes(gridcolor="#E8EEE9", zerolinecolor="#B6C9BE", linecolor="#DCE4DE")
+        if vertical_extent is not None:
+            low, high = vertical_extent
+            if low >= 0:
+                # When Plotly/Streamlit draws the x-axis border separately from
+                # the y=0 gridline, users see an apparent gap under the bars.
+                # Force the vertical data range to start at 0, hide the redundant
+                # x-axis border, then draw ONE baseline at the data origin.
+                headroom = max(high * .20, .10 if high <= 1 else .5)
+                fig.update_yaxes(range=[0, high + headroom], autorange=False,
+                                 rangemode="normal", zeroline=False)
+                fig.update_xaxes(showline=False, ticks="")
+                fig.add_shape(
+                    type="line", xref="paper", yref="y",
+                    x0=0, x1=1, y0=0, y1=0,
+                    line=dict(color="#C7D3CA", width=1),
+                    layer="above",
+                )
+            elif high <= 0:
+                fig.update_yaxes(range=[low * 1.15, 0], zeroline=True)
+            else:
+                # Signed values must keep zero inside the plot.
+                fig.update_yaxes(range=[low * 1.15, high * 1.20], zeroline=True)
+        elif has_histogram:
+            # Histogram y values are binned on the browser, not available in trace.y.
+            fig.update_yaxes(rangemode="tozero", zeroline=False)
+        if horizontal_extent is not None:
+            low, high = horizontal_extent
+            if low >= 0:
+                fig.update_xaxes(range=[0, high * 1.22 if high > 0 else 1],
+                                 rangemode="tozero", zeroline=False)
+            elif high <= 0:
+                fig.update_xaxes(range=[low * 1.22, 0], zeroline=True)
+            else:
+                fig.update_xaxes(range=[low * 1.20, high * 1.20], zeroline=True)
     if title:
         st.markdown(f'<div class="ua-chart-heading">{escape(title)}</div>', unsafe_allow_html=True)
     st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "responsive": True})

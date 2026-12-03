@@ -342,43 +342,55 @@ button:focus-visible, a:focus-visible {
   line-height:1.62;
   margin:.15rem 0 .65rem;
 }
-/* Frameless Streamlit expanders: a text-led section header and a native table,
-   not a rounded box inside another rounded box. Native toggle keeps its state
-   without a full app rerun; do not replace with st.button. */
-.st-key-ua_features_fullwidth [data-testid="stExpander"],
-.st-key-ua_research_info [data-testid="stExpander"],
-.st-key-ua_features_fullwidth [data-testid="stExpander"] details,
-.st-key-ua_research_info [data-testid="stExpander"] details {
-  border:0 !important;
-  box-shadow:none !important;
-  background:transparent !important;
-  border-radius:0 !important;
+/* Quiet accordion headers: identical closed/open states, no surprise divider
+   below the title when details are expanded. Scoped to prediction sections. */
+:is(.st-key-ua_features_fullwidth, .st-key-ua_research_info,
+    .st-key-ua_methodology, .st-key-ua_forecast_details) [data-testid="stExpander"],
+:is(.st-key-ua_features_fullwidth, .st-key-ua_research_info,
+    .st-key-ua_methodology, .st-key-ua_forecast_details) [data-testid="stExpander"] details {
+  border:1px solid #E0E8E1!important;
+  border-radius:11px!important;
+  box-shadow:none!important;
+  background:#fff!important;
+  overflow:hidden!important;
 }
-.st-key-ua_features_fullwidth [data-testid="stExpander"] summary,
-.st-key-ua_research_info [data-testid="stExpander"] summary {
-  padding:.75rem 0 !important;
-  border-top:1px solid var(--ua-line) !important;
-  background:#fff !important;
-  color:var(--ua-forest-deep) !important;
-  font-size:1rem !important;
-  font-weight:700 !important;
-  border-radius:0 !important;
+:is(.st-key-ua_features_fullwidth, .st-key-ua_research_info,
+    .st-key-ua_methodology, .st-key-ua_forecast_details) [data-testid="stExpander"] summary {
+  background:#F3F7F3!important;
+  padding:.91rem 1.1rem!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  color:var(--ua-forest-deep)!important;
+  font-weight:700!important;
+  font-size:.98rem!important;
 }
-.st-key-ua_features_fullwidth [data-testid="stExpander"] summary:hover,
-.st-key-ua_research_info [data-testid="stExpander"] summary:hover {
-  background:#F8FAF8 !important;
+:is(.st-key-ua_features_fullwidth, .st-key-ua_research_info,
+    .st-key-ua_methodology, .st-key-ua_forecast_details) [data-testid="stExpander"] summary:hover {
+  background:#EAF2EB!important;
 }
-.st-key-ua_features_fullwidth [data-testid="stExpanderDetails"],
-.st-key-ua_research_info [data-testid="stExpanderDetails"],
-.st-key-ua_features_fullwidth [data-testid="stExpander"] [data-testid="stVerticalBlock"],
-.st-key-ua_research_info [data-testid="stExpander"] [data-testid="stVerticalBlock"] {
-  padding-left:0 !important;
-  padding-right:0 !important;
-  background:transparent !important;
+:is(.st-key-ua_features_fullwidth, .st-key-ua_research_info,
+    .st-key-ua_methodology, .st-key-ua_forecast_details) [data-testid="stExpanderDetails"] {
+  border:0!important;
+  box-shadow:none!important;
+  background:#fff!important;
+  padding:.9rem 1.1rem 1rem!important;
 }
-.st-key-ua_features_fullwidth .ua-table-wrap {margin:.3rem 0 .6rem;}
+:is(.st-key-ua_features_fullwidth, .st-key-ua_research_info,
+    .st-key-ua_methodology, .st-key-ua_forecast_details) [data-testid="stExpanderDetails"] [data-testid="stVerticalBlock"] {
+  background:transparent!important;
+}
+.st-key-ua_features_fullwidth .ua-table-wrap {
+  border-top:0!important;overflow-x:visible;margin:.15rem 0 .55rem;
+}
+.st-key-ua_features_fullwidth .ua-table {min-width:0;width:100%;}
 .st-key-ua_features_fullwidth .ua-table tbody td {font-size:.93rem;}
 .st-key-ua_features_fullwidth .ua-table-note {font-size:.89rem;color:#52675D;}
+/* Remove redundant full-width rules before the accordion groups. */
+.ua-prediction-spacer {height:.65rem;}
+.st-key-ua_features_fullwidth, .st-key-ua_research_info, .st-key-ua_methodology,
+.st-key-ua_forecast_details {margin:.62rem 0!important;}
+
 /* Summary table notes are readable, without repeating implementation details. */
 .ua-table-note {font-size:.88rem;color:#52675D;}
 
@@ -421,92 +433,193 @@ button:focus-visible, a:focus-visible {
   .ua-table {min-width:420px;}
 }
 
-/* Phase 2 editorial polish: results are one readable report strip, not stacked cards. */
+/* Prediction: one primary container, a few soft data surfaces, no hairline forest. */
 .ua-results {
-  margin:1.15rem 0 0;
-  padding:1rem 0 .4rem;
-  border-top:2px solid var(--ua-forest);
+  margin:1.2rem 0 .78rem;
+  padding:1.2rem 1.3rem 1.35rem;
+  border:1px solid #DBE6DD;
   background:#fff;
+  border-radius:13px;
 }
 .ua-result-heading {
-  display:flex;align-items:baseline;justify-content:space-between;
-  gap:1rem;padding:.1rem 0 1rem;
+  display:flex;align-items:end;justify-content:space-between;
+  gap:1.2rem;margin:0 0 1.05rem;
 }
 .ua-result-heading h2 {
-  margin:0!important;color:var(--ua-ink)!important;
-  font-family:var(--ua-heading);font-size:1.35rem!important;
-  font-weight:750!important;letter-spacing:-.03em;
+  margin:0!important;font-family:var(--ua-heading);font-size:1.38rem!important;
+  font-weight:750!important;letter-spacing:-.03em!important;
+  color:var(--ua-forest-deep)!important;
 }
-.ua-result-heading>span {color:#52665A;font-size:.9rem;font-weight:550;white-space:nowrap;}
-.ua-result-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;}
+.ua-result-overline {font-size:.71rem;color:#527363;font-weight:750;
+  letter-spacing:.08em;line-height:1.4;margin-bottom:.2rem;}
+.ua-result-heading>span {font-size:.89rem;color:#53665A;font-weight:550;white-space:nowrap;}
+.ua-result-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;}
 .ua-result-grid-2 {grid-template-columns:repeat(2,minmax(0,1fr));}
-.ua-result-stat {min-width:0;padding:.35rem 1.45rem 1.05rem .1rem;}
-.ua-result-stat+.ua-result-stat {border-left:1px solid var(--ua-line);padding-left:1.45rem;}
-.ua-result-name {font-size:.83rem;font-weight:750;letter-spacing:.025em;color:var(--ua-ink);margin-bottom:.42rem;}
+.ua-result-stat {
+  min-width:0;padding:1.1rem 1.15rem 1.05rem;
+  background:#F4F8F5;border-radius:10px;
+}
+.ua-result-stat+.ua-result-stat {border-left:0;padding:1.1rem 1.15rem 1.05rem;}
+.ua-result-actual {background:#F5F6F4;}
+.ua-result-name {font-family:var(--ua-heading);font-size:.96rem;font-weight:750;
+  color:var(--ua-ink);margin-bottom:.21rem;}
+.ua-measure-label {font-size:.79rem;color:#597064;font-weight:550;margin-bottom:.65rem;}
 .ua-result-value {
   font-family:var(--ua-heading);color:var(--ua-forest-deep);
-  font-weight:800;font-size:clamp(2rem,3vw,3.05rem);
+  font-size:clamp(2.05rem,2.7vw,2.85rem);font-weight:800;
   letter-spacing:-.055em;line-height:1.2;font-variant-numeric:tabular-nums;
+  white-space:nowrap;
 }
-.ua-result-value span {font-family:var(--ua-body);font-size:.82rem;font-weight:550;
-  letter-spacing:0;color:#53685C;margin-left:.35rem;white-space:nowrap;}
-.ua-result-actual .ua-result-value {color:var(--ua-ink);}
-.ua-result-secondary {margin:.55rem 0 .5rem;font-size:.9rem;color:#506258;line-height:1.58;}
-.ua-result-secondary strong {color:var(--ua-ink);font-weight:700;}
-.ua-result-aqi {display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap;
-  margin-top:.8rem;padding-top:.68rem;border-top:1px solid #EBF0EB;font-size:.85rem;line-height:1.5;}
-.ua-result-aqi>span:first-child {color:#53645A;font-weight:600;}
-.ua-result-aqi strong {font-size:1.22rem;color:var(--ua-forest);font-weight:800;}
-.ua-result-aqi .ua-result-level {color:var(--ua-ink);font-weight:650;}
-.ua-result-aqi-missing strong {font-size:.96rem;}
-.ua-result-aqi-quiet {color:#53665C;font-size:.8rem;}
-.ua-advice {border-top:1px solid var(--ua-line);padding:1rem 0 .8rem;margin:1rem 0 1.15rem;}
-.ua-advice>h3 {font-size:1.16rem!important;margin:0 0 .65rem;font-weight:750!important;}
-.ua-advice-group+.ua-advice-group {border-top:1px solid var(--ua-line);margin-top:.9rem;padding-top:.9rem;}
-.ua-advice-context {font-size:.84rem;color:#475E52;font-weight:650;margin:0 0 .7rem;}
+.ua-result-value span {font-family:var(--ua-body);font-size:.81rem;font-weight:600;
+  letter-spacing:0;color:#556B5D;margin-left:.3rem;}
+.ua-result-actual .ua-result-value {color:#2C3730;}
+.ua-result-secondary {font-size:.86rem;line-height:1.5;color:#506458;margin:.6rem 0 0!important;}
+.ua-result-secondary strong {color:#22362B;font-weight:750;}
+.ua-result-aqi {display:flex;flex-direction:column;gap:.34rem;margin-top:1rem;}
+.ua-aqi-kicker {color:#4E6759;font-size:.79rem;font-weight:700;letter-spacing:.005em;}
+.ua-aqi-inline {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;}
+.ua-aqi-score {font-family:var(--ua-heading);font-size:1.75rem;line-height:1.2;
+  color:var(--ua-forest-deep);font-weight:800;font-variant-numeric:tabular-nums;}
+.ua-aqi-unavailable {font-size:.9rem;font-weight:650;color:#586C5E;}
+.ua-research-fallback {display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;
+  color:#586A60;font-size:.8rem;margin-top:.15rem;}
+/* Level pills use low-saturation hues with sufficient text contrast. */
+.ua-level-chip {display:inline-flex;align-items:center;justify-content:center;
+  border-radius:5px;padding:.25rem .55rem;font-family:var(--ua-body);
+  font-size:.79rem;font-weight:750;line-height:1.4;white-space:nowrap;}
+.ua-level-good {background:#E6F0E8;color:#2C6548;}
+.ua-level-moderate {background:#F4F0DF;color:#755F24;}
+.ua-level-poor {background:#F5EAD9;color:#845B2B;}
+.ua-level-bad {background:#F3E6E1;color:#8E4D41;}
+.ua-level-very-bad {background:#EFE9F1;color:#715A77;}
+.ua-level-hazardous {background:#EDE5E9;color:#694C5E;}
+.ua-level-neutral {background:#EAEEEB;color:#42544A;}
+/* Advice is a separate soft section rather than a second band of lines. */
+.ua-advice {
+  border:0;border-radius:11px;background:#F7F9F7;
+  padding:1.1rem 1.3rem 1.2rem;margin:.7rem 0 1rem;
+}
+.ua-advice>h3 {font-family:var(--ua-heading);font-size:1.16rem!important;
+  font-weight:750!important;color:var(--ua-forest-deep)!important;margin:0 0 .75rem;}
+.ua-advice-group+.ua-advice-group {margin-top:1.15rem;padding-top:0;border-top:0;}
+.ua-advice-context {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;
+  color:#4D6255;font-size:.84rem;font-weight:600;margin:0 0 .82rem;}
 .ua-advice-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem;}
 .ua-advice-grid h4 {font-family:var(--ua-body)!important;font-size:.85rem!important;
-  font-weight:750!important;letter-spacing:0!important;margin:0 0 .3rem;color:var(--ua-ink)!important;}
-.ua-advice-grid p {font-size:.93rem!important;line-height:1.66!important;color:#405249!important;margin:0 0 .4rem!important;}
-/* Source notes and metadata should be secondary, never barely legible. */
+  font-weight:750!important;letter-spacing:0!important;margin:0 0 .34rem;color:var(--ua-ink)!important;}
+.ua-advice-grid p {font-size:.94rem!important;line-height:1.68!important;
+  color:#43584B!important;margin:0!important;}
+/* Clear accessible reference table with no heavy green table top rule. */
+.ua-aqi-table-wrap {width:100%;overflow-x:auto;margin:.05rem 0 .7rem;}
+.ua-aqi-table {width:100%;min-width:520px;border-collapse:collapse;font-family:var(--ua-body);font-size:.91rem;}
+.ua-aqi-table th {background:#F6F8F5;padding:.8rem .75rem;text-align:left;
+  color:#506457;font-size:.77rem;letter-spacing:.02em;font-weight:750;}
+.ua-aqi-table td {padding:.69rem .75rem;border-bottom:1px solid #E9EEEA;
+  color:var(--ua-ink);line-height:1.45;font-variant-numeric:tabular-nums;}
+.ua-aqi-table tr:last-child td {border-bottom:none;}
+.ua-aqi-table td:first-child {font-weight:700;white-space:nowrap;}
+.ua-aqi-footnote {font-size:.89rem!important;color:#4C6255!important;line-height:1.65!important;
+  margin:.25rem 0 .5rem!important;}
+.ua-aqi-footnote a {color:var(--ua-forest)!important;text-decoration:underline;}
+/* Keep original metadata readable in both compact and expanded sections. */
 [data-testid="stCaptionContainer"] p, .stCaptionContainer p, small {
-  font-size:.94rem!important;line-height:1.62!important;color:#4B5E53!important;font-weight:500!important;
+  font-size:.92rem!important;line-height:1.62!important;color:#4B5E53!important;font-weight:500!important;
 }
-.ua-hint {font-size:.94rem!important;color:#4B5E53!important;line-height:1.66!important;}
-.ua-table-note {font-size:.92rem!important;color:#506359!important;line-height:1.6;}
-.ua-aside-note p {font-size:.93rem!important;color:#4B5E53!important;}
-/* Simplify method and research expander: journal-style section, no framed card. */
-.st-key-ua_methodology [data-testid="stExpander"],
-.st-key-ua_methodology [data-testid="stExpander"] details,
-.st-key-ua_methodology [data-testid="stExpander"] summary {
-  border-radius:0!important;box-shadow:none!important;background:#fff!important;
+.ua-hint {font-size:.92rem!important;color:#4B5E53!important;line-height:1.66!important;}
+.ua-table-note {font-size:.89rem!important;color:#506359!important;line-height:1.6;}
+.ua-aside-note p {font-size:.91rem!important;color:#4B5E53!important;}
+@media(max-width:1000px) {
+  .ua-result-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .ua-result-grid-3 .ua-result-actual {grid-column:1/-1;}
 }
-.st-key-ua_methodology [data-testid="stExpander"],
-.st-key-ua_methodology [data-testid="stExpander"] details {border:0!important;}
-.st-key-ua_methodology [data-testid="stExpander"] summary {
-  border-top:1px solid var(--ua-line)!important;padding:.85rem 0!important;
-  color:var(--ua-forest-deep)!important;font-weight:700!important;
-}
-.st-key-ua_methodology [data-testid="stExpanderDetails"] {padding-left:0!important;padding-right:0!important;}
-@media(max-width:900px) {
-  .ua-result-grid,.ua-result-grid-2 {grid-template-columns:repeat(2,minmax(0,1fr));}
-  .ua-result-grid-3 .ua-result-stat:last-child {grid-column:1 / -1;border-left:0;
-    border-top:1px solid var(--ua-line);margin-top:.4rem;padding:.85rem 0 0;}
-  .ua-advice-grid {gap:1.2rem;}
-}
-@media(max-width:640px) {
-  .ua-result-grid,.ua-result-grid-2 {grid-template-columns:1fr;}
-  .ua-result-stat+.ua-result-stat,.ua-result-grid-3 .ua-result-stat:last-child {
-    grid-column:auto;border-left:0;border-top:1px solid var(--ua-line);
-    margin-top:.4rem;padding:.85rem 0 .7rem;
-  }
+@media(max-width:680px) {
+  .ua-results {padding:1.05rem .9rem;}
   .ua-result-heading {display:block;}
-  .ua-result-heading>span {display:block;margin-top:.38rem;}
-  .ua-result-stat {padding:.35rem 0 .8rem;}
-  .ua-result-value {font-size:2.4rem;}
-  .ua-advice-grid {grid-template-columns:1fr;gap:.6rem;}
+  .ua-result-heading>span {display:block;margin-top:.42rem;}
+  .ua-result-grid,.ua-result-grid-2 {grid-template-columns:1fr;}
+  .ua-result-grid-3 .ua-result-actual {grid-column:auto;}
+  .ua-result-stat,.ua-result-stat+.ua-result-stat {padding:.95rem 1rem;}
+  .ua-result-value {font-size:2.35rem;}
+  .ua-advice {padding:1rem;}
+  .ua-advice-grid {grid-template-columns:1fr;gap:1rem;}
+  .ua-aqi-table {font-size:.85rem;}
 }
 
+
+/* Insights: align SHAP action with date/time fields and emphasize the
+   numerical result without changing app-wide metrics or navigation. */
+.st-key-ua_shap_run [data-testid="stButton"] button,
+.st-key-ua_shap_run button {
+  min-height:2.75rem !important;
+  height:2.75rem !important;
+  margin:0 !important;
+}
+.ua-shap-scorecard {
+  display:grid;
+  gap:.75rem;
+  margin-top:1.15rem;
+}
+.ua-shap-scorecard-item {
+  display:flex;
+  flex-direction:column;
+  gap:.35rem;
+  padding:1.12rem 1.22rem;
+  border-radius:11px;
+  border:1px solid #DFE8E0;
+  background:#F7F9F7;
+  min-width:0;
+}
+.ua-shap-scorecard-predicted {
+  background:#EFF6F0;
+  border-color:#C8DCCF;
+}
+.ua-shap-scorecard-label {
+  color:#425A4E;
+  font-family:var(--ua-body);
+  font-size:.94rem;
+  font-weight:650;
+  line-height:1.5;
+}
+.ua-shap-scorecard-number {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:.42rem;
+  font-family:var(--ua-heading);
+  color:var(--ua-ink);
+  font-size:clamp(2rem,3.2vw,2.75rem);
+  line-height:1.17;
+  font-weight:800;
+  letter-spacing:-.047em;
+  font-variant-numeric:tabular-nums;
+}
+.ua-shap-scorecard-predicted .ua-shap-scorecard-number {color:var(--ua-forest-deep);}
+.ua-shap-scorecard-number small {
+  color:#4C6257!important;
+  font-family:var(--ua-body);
+  font-size:.82rem!important;
+  font-weight:600;
+  letter-spacing:0;
+  white-space:nowrap;
+}
+.ua-shap-scorecard-change {
+  font-family:var(--ua-body);
+  color:#345B46;
+  font-size:.85rem;
+  font-weight:650;
+  line-height:1.55;
+}
+.ua-shap-scorecard-hint {
+  margin:.3rem .12rem .1rem!important;
+  color:#50645A!important;
+  font-size:.88rem!important;
+  line-height:1.65!important;
+}
+@media(max-width:740px) {
+  .ua-shap-scorecard {margin-top:.1rem;}
+  .ua-shap-scorecard-item {padding:.95rem 1.05rem;}
+  .ua-shap-scorecard-number {font-size:2.05rem;}
+}
 </style>
 """
 
@@ -546,7 +659,7 @@ def overview_hero() -> None:
         '<div class="ua-eyebrow">01 / URBAN AIR QUALITY</div>'
         '<div class="ua-hero-title" role="heading" aria-level="1">'
         '<span class="ua-title-line">Chất lượng không khí </span>'
-        '<span class="ua-title-line ua-title-accent">đô thị</span></div>'
+        '<span class="ua-title-line ua-title-accent">đô thị.</span></div>'
         '<p class="ua-deck">Theo dõi biến động nồng độ bụi mịn PM2.5 từ dữ liệu quan trắc lịch sử tại trạm CMT8, TP. Hồ Chí Minh.</p>'
         '</div>'
         '<div class="ua-lead-aside">'

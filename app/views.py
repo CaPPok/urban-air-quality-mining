@@ -6,7 +6,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from app.core import (FEATURES, HEALTH_SOURCE, LEVELS, MODELING_LOCATION, PM25,
+from app.core import (FEATURES, MODELING_LOCATION, PM25,
                       ValidationError, actual_next_hour, eligible_origins,
                       local_timestamp, observed_values, parse_feature_csv,
                       predict_checked, replay_features, segment_coordinates,
@@ -20,8 +20,9 @@ from app.runtime import (DATA_PATH, METRICS_PATH, MODEL_PATH, file_version,
                          CLASSIFICATION_PATH, CONFUSION_PATH, read_lstm,
                          read_classification, read_confusion)
 from app.analytics import temporal_heatmap, confusion_table, CM_COLUMNS
-from app.aqi import SOURCE as AQI_SOURCE, GUIDANCE
+from app.aqi import SOURCE as AQI_SOURCE, GUIDANCE, CONCENTRATION, INDEX
 from app.comparison import selected_models, run_forecasts
+from app.aqi_display import interpolation_interval, level_class
 
 
 
@@ -197,7 +198,7 @@ def overview():
 
 
 def exploration():
-    hero("02 / DATA EXPLORATION", "Khám phá dữ liệu", "",
+    hero("02 / DATA EXPLORATION", "Khám phá dữ liệu,", "hiểu bối cảnh.",
          "Tách số đo thật khỏi giá trị điền nhân quả để thấy điều mô hình thực sự được cung cấp.")
     data=load("data")
     if data is None:return
@@ -240,23 +241,56 @@ def exploration():
     st.code("hour_sin/cos = sin/cos(2π × hour / 24)\nmonth_sin/cos = sin/cos(2π × (month − 1) / 12)",language=None)
 
 
-def research_notice():
-    """Make the research classification discoverable without dominating the demo."""
+def research_notice() -> None:
+    """Compact VN-AQI breakpoints table; research labels remain unchanged."""
+    # Seven interpolation intervals, not six independent instant-PM2.5 labels.
+    # The displayed AQI level is determined from the rounded AQI score, so
+    # an EXACT endpoint can still belong to the preceding AQI level.
+    interval_levels = (
+        "Tốt", "Trung bình", "Kém", "Xấu", "Rất xấu", "Nguy hại", "Nguy hại"
+    )
+    rows = []
+    for i, label in enumerate(interval_levels):
+        c_low, c_high = CONCENTRATION[i : i + 2]
+        a_low, a_high = INDEX[i : i + 2]
+        rows.append(
+            '<tr>'
+            f'<td>{c_low:g} – {c_high:g}</td>'
+            f'<td>{a_low} – {a_high}</td>'
+            f'<td><span class="ua-level-chip ua-level-{level_class(label)}">'
+            f'{escape(label)}</span></td>'
+            '</tr>'
+        )
     with st.container(key="ua_research_info"):
-        with st.expander("Thang cảnh báo PM2.5", expanded=False):
-            editorial_table(pd.DataFrame({
-                "Nồng độ PM2.5 · µg/m³": ["[0, 25)", "[25, 50)", "[50, 80)", "[80, 150)", "[150, 250)", "≥ 250"],
-                "Mức cảnh báo": [v.label for v in LEVELS],
-            }))
+        with st.expander("Thang cảnh báo & quy đổi VN-AQI", expanded=False):
             st.markdown(
-                "Thang này phân mức trực tiếp từ nồng độ PM2.5 cho bài toán phân loại; "
-                "**AQI PM2.5 ước tính** được tính riêng theo phương pháp VN-AQI. "
-                f"[Hướng dẫn sức khỏe của WHO]({HEALTH_SOURCE})."
+                '<div class="ua-aqi-table-wrap"><table class="ua-aqi-table">'
+                '<thead><tr>'
+                '<th>PM2.5 sau NowCast (µg/m³)</th>'
+                '<th>Điểm VN-AQI tại các mốc</th>'
+                '<th>Mức chất lượng không khí</th>'
+                '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>',
+                unsafe_allow_html=True,
+            )
+            st.markdown(
+                '<p class="ua-aqi-footnote">'
+                'Đây là các <strong>mốc nội suy</strong>, không phải phép phân loại trực tiếp một số đo giờ. '
+                'Mức cảnh báo thực tế được xác định theo <strong>điểm AQI sau khi làm tròn</strong>; '
+                'AQI tối đa 500. '
+                f'<a href="{escape(AQI_SOURCE, quote=True)}" target="_blank" rel="noopener noreferrer">'
+                'Quyết định 1459/QĐ-TCMT</a>.'
+                '</p>',
+                unsafe_allow_html=True,
+            )
+            st.caption(
+                "Trong Modeling, các lớp phân loại dùng ngưỡng PM2.5 tức thời "
+                "25/50/80/150/250 µg/m³; bảng trên dùng để giải thích AQI PM2.5 "
+                "ước tính theo NowCast. Hai kết quả không phải một."
             )
 
 
 def _render_forecast_outcome(forecast) -> None:
-    """One editorial result strip for 1/2 regressors, plus non-duplicated advice."""
+    """One summary card for 1/2 models and observation; advice is shown once."""
     predictions = list(forecast.predictions.items())
     if not predictions:
         return
@@ -268,57 +302,64 @@ def _render_forecast_outcome(forecast) -> None:
         if estimated is not None:
             aqi_info = (
                 '<div class="ua-result-aqi">'
-                '<span>AQI PM2.5 ước tính</span>'
-                f'<strong>{estimated.value}</strong>'
-                f'<span class="ua-result-level">{escape(estimated.level)}</span>'
-                '</div>'
+                '<span class="ua-aqi-kicker">VN-AQI · PM2.5 ước tính</span>'
+                '<div class="ua-aqi-inline">'
+                f'<strong class="ua-aqi-score">{estimated.value}</strong>'
+                f'<span class="ua-level-chip ua-level-{level_class(estimated.level)}">'
+                f'{escape(estimated.level)}</span>'
+                '</div></div>'
             )
             advice_level = estimated.level
-            advice_basis = "AQI PM2.5 ước tính"
+            advice_basis = "VN-AQI PM2.5 ước tính"
         else:
             research_level = warning_level(value)
             aqi_info = (
                 '<div class="ua-result-aqi ua-result-aqi-missing">'
-                '<span>Mức cảnh báo PM2.5</span>'
-                f'<strong>{escape(research_level.label)}</strong>'
-                '<span class="ua-result-aqi-quiet">Chưa đủ dữ liệu tính AQI</span>'
-                '</div>'
+                '<span class="ua-aqi-kicker">VN-AQI · PM2.5 ước tính</span>'
+                '<span class="ua-aqi-unavailable">Chưa đủ dữ liệu tính AQI</span>'
+                '<div class="ua-research-fallback">'
+                '<span>Mức PM2.5 theo nghiên cứu</span>'
+                f'<span class="ua-level-chip ua-level-{level_class(research_level.label)}">'
+                f'{escape(research_level.label)}</span>'
+                '</div></div>'
             )
             advice_level = research_level.label
-            advice_basis = "ngưỡng nồng độ PM2.5"
+            advice_basis = "ngưỡng PM2.5 nghiên cứu (không phải VN-AQI)"
 
         error_text = (
-            f'Sai số tuyệt đối <strong>{abs(forecast.actual-value):.2f} µg/m³</strong>'
-            if forecast.actual is not None else "Đối chiếu khi có số đo thực tế"
+            f'Sai số tuyệt đối <strong>{abs(forecast.actual - value):.2f} µg/m³</strong>'
+            if forecast.actual is not None else "Chưa có số đo để đối chiếu"
         )
         tiles.append(
-            '<div class="ua-result-stat">'
+            '<article class="ua-result-stat">'
             f'<div class="ua-result-name">{escape(model_name)}</div>'
+            '<div class="ua-measure-label">PM2.5 dự báo · giờ t+1</div>'
             f'<div class="ua-result-value">{value:.2f}<span>µg/m³</span></div>'
-            f'<div class="ua-result-secondary">{error_text}</div>'
+            f'<p class="ua-result-secondary">{error_text}</p>'
             f'{aqi_info}'
-            '</div>'
+            '</article>'
         )
-        group_key = (advice_level, advice_basis)
-        advice.setdefault(group_key, []).append(model_name)
+        advice.setdefault((advice_level, advice_basis), []).append(model_name)
 
-    # Actual observation is shown exactly once when comparing two predictions.
     actual_text = f"{forecast.actual:.2f}" if forecast.actual is not None else "—"
     actual_unit = "<span>µg/m³</span>" if forecast.actual is not None else ""
-    actual_note = "Số đo tại giờ dự báo" if forecast.actual is not None else "Chưa có số đo tại giờ dự báo"
+    actual_note = "Số đo để đối chiếu" if forecast.actual is not None else "Chưa có số đo tại giờ dự báo"
     tiles.append(
-        '<div class="ua-result-stat ua-result-actual">'
+        '<article class="ua-result-stat ua-result-actual">'
         '<div class="ua-result-name">Quan trắc thực tế</div>'
+        '<div class="ua-measure-label">PM2.5 tại giờ t+1</div>'
         f'<div class="ua-result-value">{actual_text}{actual_unit}</div>'
-        f'<div class="ua-result-secondary">{actual_note}</div>'
-        '</div>'
+        f'<p class="ua-result-secondary">{actual_note}</p>'
+        '</article>'
     )
-    count = len(tiles)
     st.markdown(
         '<section class="ua-results" aria-label="Kết quả dự báo">'
-        '<div class="ua-result-heading"><h2>Kết quả dự báo</h2>'
-        f'<span>{forecast.target:%d/%m/%Y %H:%M} · UTC+7</span></div>'
-        f'<div class="ua-result-grid ua-result-grid-{count}">'
+        '<div class="ua-result-heading">'
+        '<div><div class="ua-result-overline">PHÂN TÍCH MỘT GIỜ DỰ BÁO</div>'
+        '<h2>Kết quả dự báo PM2.5</h2></div>'
+        f'<span>{forecast.target:%d/%m/%Y %H:%M} · UTC+7</span>'
+        '</div>'
+        f'<div class="ua-result-grid ua-result-grid-{len(tiles)}">'
         + ''.join(tiles) + '</div></section>',
         unsafe_allow_html=True,
     )
@@ -327,12 +368,14 @@ def _render_forecast_outcome(forecast) -> None:
     for (level, basis), model_names in advice.items():
         general, sensitive = GUIDANCE[level]
         if len(advice) == 1:
-            context = f'Mức {escape(level)} · {escape(basis)}'
+            context = f'<span class="ua-level-chip ua-level-{level_class(level)}">{escape(level)}</span>'
+            context += f'<span>{escape(basis)}</span>'
         else:
-            context = f'{escape(" / ".join(model_names))} · {escape(level)} · {escape(basis)}'
+            context = f'<span class="ua-level-chip ua-level-{level_class(level)}">{escape(level)}</span>'
+            context += f'<span>{escape(" / ".join(model_names))} · {escape(basis)}</span>'
         guidance_blocks.append(
             '<div class="ua-advice-group">'
-            f'<p class="ua-advice-context">{context}</p>'
+            f'<div class="ua-advice-context">{context}</div>'
             '<div class="ua-advice-grid">'
             '<div><h4>Sinh hoạt thường ngày</h4>'
             f'<p>{escape(general)}</p></div>'
@@ -347,23 +390,45 @@ def _render_forecast_outcome(forecast) -> None:
         + '</section>',
         unsafe_allow_html=True,
     )
-    with st.expander("Chi tiết tính toán cho lần dự báo", expanded=False):
-        for model_name, _ in predictions:
-            estimated = forecast.aqi.get(model_name)
-            if estimated is not None:
-                st.write(
-                    f"**{model_name}:** NowCast {estimated.nowcast:.2f} µg/m³; "
-                    f"{estimated.valid_hours}/12 giờ có giá trị, gồm một giờ PM2.5 dự báo."
-                )
-                if estimated.at_upper_limit:
-                    st.write("NowCast đạt vùng giới hạn trên của thang chỉ số 500.")
-            elif model_name in forecast.aqi_errors:
-                st.write(f"**{model_name}:** {forecast.aqi_errors[model_name]}")
-        st.write(
-            "Quan trắc thực tế chỉ phục vụ đối chiếu sau dự báo, "
-            "không được dùng để tạo dữ liệu đầu vào hoặc tính AQI dự báo."
-        )
 
+    with st.container(key="ua_forecast_details"):
+        with st.expander("Cách tính VN-AQI PM2.5 cho lần dự báo", expanded=False):
+            st.markdown(
+                "**Quy trình:** PM2.5 dự báo tại t+1 → NowCast (12 giờ) → "
+                "nội suy theo bảng VN-AQI → phân mức và khuyến nghị."
+            )
+            if any(forecast.aqi.get(name) is not None for name, _ in predictions):
+                st.latex(
+                    r"AQI_{PM_{2.5}} = "
+                    r"\frac{I_{cao}-I_{thấp}}{BP_{cao}-BP_{thấp}}"
+                    r"\left(C_{NowCast}-BP_{thấp}\right)+I_{thấp}"
+                )
+            for model_name, value in predictions:
+                estimated = forecast.aqi.get(model_name)
+                if estimated is None:
+                    reason = forecast.aqi_errors.get(model_name, "Không đủ dữ liệu quan trắc gần nhất.")
+                    st.write(f"**{model_name}:** Chưa tính được VN-AQI — {reason}")
+                    continue
+                bounds = interpolation_interval(estimated.nowcast, CONCENTRATION, INDEX)
+                st.write(
+                    f"**{model_name}:** PM2.5 dự báo **{value:.2f} µg/m³** → "
+                    f"NowCast **{estimated.nowcast:.2f} µg/m³** "
+                    f"({estimated.valid_hours}/12 giờ hợp lệ, bao gồm giờ dự báo)."
+                )
+                if bounds is None:
+                    st.write(f"NowCast đạt từ {CONCENTRATION[-1]} µg/m³; chỉ số VN-AQI được giới hạn ở **500**.")
+                else:
+                    c0, c1, i0, i1 = bounds
+                    st.write(
+                        f"Nội suy giữa mốc **{c0:g}–{c1:g} µg/m³** "
+                        f"(AQI **{i0}–{i1}**) → "
+                        f"**AQI {estimated.value} · {estimated.level}** (làm tròn số nguyên)."
+                    )
+            st.caption(
+                "Đây là AQI giờ ước tính riêng cho PM2.5, không phải VN-AQI "
+                "tổng hợp chính thức. Quan trắc t+1 chỉ để đối chiếu. "
+                f"[Phương pháp VN-AQI]({AQI_SOURCE})."
+            )
 
 
 def historical(handles):
@@ -435,7 +500,7 @@ def historical(handles):
 
     # Full-width row BELOW both the chart and the prediction settings.
     # A compact vertical feature/value table avoids horizontal scrolling.
-    st.markdown('<div class="ua-section-rule"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="ua-prediction-spacer"></div>', unsafe_allow_html=True)
     with st.container(key="ua_features_fullwidth"):
         with st.expander("7 đặc trưng tại t", expanded=True):
             if x is not None:
@@ -486,7 +551,7 @@ def batch(model):
 
 
 def prediction():
-    hero("03 / PREDICTION & WARNING", "Dự báo PM2.5", "và cảnh báo",
+    hero("03 / PREDICTION & WARNING", "Dự báo PM2.5", "và cảnh báo.",
          "Dự báo PM2.5 giờ kế tiếp, so sánh hai mô hình và xem khuyến nghị sức khỏe tại trạm CMT8.")
 
     # The mode and model selectors share one toolbar row beneath the hero.
@@ -521,7 +586,6 @@ def prediction():
         if model is not None and not model.named_features:
             st.warning("Checkpoint XGBoost không lưu tên features; cần đối chiếu provenance thứ tự 7 cột.")
         batch(model)
-    st.markdown('<div class="ua-section-rule"></div>', unsafe_allow_html=True)
     research_notice()
     with st.container(key="ua_methodology"):
         with st.expander("Phương pháp tính & giới hạn dữ liệu", expanded=False):
@@ -558,7 +622,7 @@ def prediction():
 
 
 def insights():
-    hero("04 / MODEL INSIGHTS", "Hiệu năng mô hình", "",
+    hero("04 / MODEL INSIGHTS", "Hiệu năng mô hình,", "có bằng chứng.",
          "So sánh kết quả dự báo và khám phá vai trò của các đặc trưng trong từng mô hình.")
     metrics = load("metrics")
     if metrics is not None:
@@ -599,7 +663,11 @@ def insights():
                 importance = model.importance().sort_values("Importance")
                 show(px.bar(importance, x="Importance", y="Feature", orientation="h"),
                      "Feature importance từ checkpoint")
-                st.markdown('<p class="ua-hint">Mức độ đóng góp đặc trưng theo mô hình, không suy ra quan hệ nhân quả.</p>', unsafe_allow_html=True)
+                st.markdown(
+                    '<p class="ua-hint">Biểu đồ cho thấy đặc trưng nào được XGBoost chú ý nhiều '
+                    'khi dự báo; không có nghĩa chúng trực tiếp gây ra ô nhiễm.</p>',
+                    unsafe_allow_html=True,
+                )
             except Exception as exc:
                 st.error(f"Không đọc được feature importance: {exc}")
     _shap_insights(model)
@@ -647,7 +715,11 @@ def _shap_insights(model) -> None:
     if available.empty:
         st.info("Không tìm thấy thời điểm có đủ bảy đặc trưng đầu vào.")
         return
-    chosen_day_col, chosen_time_col, run_col = st.columns([1.15, 1.15, .85], gap="medium")
+    # Bottom alignment keeps the action button on the SAME baseline as the two
+    # selectbox controls, without brittle blank Markdown margins or spacer text.
+    chosen_day_col, chosen_time_col, run_col = st.columns(
+        [1.15, 1.15, .85], gap="medium", vertical_alignment="bottom"
+    )
     with chosen_day_col:
         days = sorted(available.datetime.dt.date.unique())
         day = st.selectbox("Ngày quan trắc", days, index=len(days)-1,
@@ -657,7 +729,6 @@ def _shap_insights(model) -> None:
         origin = st.selectbox("Giờ quan trắc · UTC+7", origins,
                               format_func=lambda ts: ts.strftime("%H:%M"), key="ua_shap_origin")
     with run_col:
-        st.markdown('<div class="ua-mini-eyebrow">&nbsp;</div>', unsafe_allow_html=True)
         run_explain = st.button("Giải thích dự báo", key="ua_shap_run",
                                 type="primary", width="stretch")
     if not run_explain:
@@ -684,17 +755,41 @@ def _shap_insights(model) -> None:
         st.plotly_chart(shap_contribution_chart(explanation.contributions), width="stretch",
                         config={"displaylogo": False, "responsive": True})
     with right:
-        st.metric("Giá trị nền", f"{explanation.baseline_pm25:.2f} µg/m³")
-        st.metric("Dự báo PM2.5 t+1", f"{explanation.predicted_pm25:.2f} µg/m³")
+        # A small editorial scorecard is more legible than compact st.metric
+        # values. It is scoped to this Insights section, not to other pages.
+        net_change = explanation.predicted_pm25 - explanation.baseline_pm25
         st.markdown(
-            '<p class="ua-hint">Thanh xanh đẩy dự báo lên; thanh nâu kéo dự báo xuống. '
-            'Giá trị nền + tổng đóng góp = dự báo.</p>', unsafe_allow_html=True
+            '<div class="ua-shap-scorecard">'
+            '<div class="ua-shap-scorecard-item ua-shap-scorecard-base">'
+            '<span class="ua-shap-scorecard-label">Giá trị nền</span>'
+            f'<span class="ua-shap-scorecard-number">{explanation.baseline_pm25:.2f}'
+            '<small>µg/m³</small></span>'
+            '</div>'
+            '<div class="ua-shap-scorecard-item ua-shap-scorecard-predicted">'
+            '<span class="ua-shap-scorecard-label">PM2.5 dự báo · t+1</span>'
+            f'<span class="ua-shap-scorecard-number">{explanation.predicted_pm25:.2f}'
+            '<small>µg/m³</small></span>'
+            f'<span class="ua-shap-scorecard-change">'
+            f'{net_change:+.2f} µg/m³ so với giá trị nền</span>'
+            '</div>'
+            '<p class="ua-shap-scorecard-hint">Thanh xanh làm tăng dự báo, '
+            'thanh nâu làm giảm. Tổng đóng góp cộng với giá trị nền '
+            'bằng kết quả dự báo.</p>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+    with st.expander("SHAP là gì?", expanded=False):
+        st.write(
+            "SHAP ước lượng mức đóng góp của từng đặc trưng đối với một dự báo "
+            "so với giá trị nền của XGBoost. Giá trị SHAP dương làm dự báo tăng, "
+            "giá trị âm làm dự báo giảm. Đây là cách giải thích mô hình, "
+            "không phải bằng chứng về nguyên nhân gây ô nhiễm."
         )
     with st.expander("Xem bảy đóng góp SHAP", expanded=False):
         details = explanation.contributions.rename(columns={
             "Feature": "Đặc trưng", "Value": "Giá trị đầu vào",
             "SHAP": "Đóng góp SHAP (µg/m³)"})
-        editorial_table(details, caption="SHAP giải thích dự báo của mô hình, không chứng minh quan hệ nhân quả.")
+        editorial_table(details, caption="Các đóng góp chỉ giải thích dự báo của XGBoost tại thời điểm được chọn.")
 
 
 def classification_insights():

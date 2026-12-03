@@ -13,7 +13,8 @@ from app.core import (FEATURES, MODELING_LOCATION, PM25,
                       warning_level)
 from app.presentation import (GREEN, editorial_table, hero, series_chart, show,
                               overview_hero, fact_strip, aside_note, temporal_heatmap_chart,
-                              shap_contribution_chart)
+                              shap_contribution_chart, distribution_histogram_chart,
+                              feature_importance_chart, confusion_matrix_chart)
 from app.runtime import (DATA_PATH, METRICS_PATH, MODEL_PATH, file_version,
                          read_metrics, read_model, read_observations,
                          LSTM_PATH, LSTM_CONFIG_PATH, SCALER_X_PATH, SCALER_Y_PATH,
@@ -250,16 +251,30 @@ def exploration():
     month_start = pd.Timestamp(month + "-01")
     start_day = max(chosen_dates[0], month_start.date())
     end_day = min(chosen_dates[1], (month_start + pd.offsets.MonthEnd(0)).date())
-    show(temporal_heatmap_chart(temporal_heatmap(heat_frame, start_day, end_day)), ytitle="Ngày")
+    heat_table = temporal_heatmap(heat_frame, start_day, end_day)
+    annotate_heatmap = st.checkbox("Hiện số đo trong các ô (tối đa 14 ngày)",
+                                    key="ua_heatmap_show_values", value=False)
+    if annotate_heatmap and len(heat_table) > 14:
+        st.caption("Chọn khoảng tối đa 14 ngày để xem số trong từng ô; trong khoảng dài, rê chuột để đọc giá trị.")
+    show(temporal_heatmap_chart(heat_table, annotate=annotate_heatmap), ytitle="Ngày")
     st.caption("Heatmap thời gian dùng PM2.5 raw. Ô xám: thiếu/không hợp lệ; không thay bằng 0 hay causal forward-fill. Mỗi lần xem tối đa một tháng.")
     valid=frame.assign(pm=observed_values(frame[PM25])).dropna(subset=["pm"])
     if not valid.empty:
-        show(px.histogram(valid,x="pm",nbins=40,labels={"pm":"PM2.5 · µg/m³"}),"Phân bố quan trắc","Số quan trắc")
+        show(distribution_histogram_chart(valid["pm"]), "Phân bố quan trắc", "Số quan trắc")
         hourly=valid.assign(hour=valid.datetime.dt.hour).groupby("hour").pm.agg(["mean","count"]).reset_index()
         show(px.bar(hourly,x="hour",y="mean",hover_data=["count"],labels={"hour":"Giờ Việt Nam","mean":"PM2.5 trung bình"}),"Chu kỳ trong ngày","µg/m³")
         if "temperature_c" in valid:
             paired=valid.assign(temperature_c=observed_values(valid.temperature_c,False)).dropna(subset=["temperature_c"])
-            show(px.scatter(paired,x="temperature_c",y="pm",opacity=.35,labels={"temperature_c":"Nhiệt độ · °C","pm":"PM2.5 · µg/m³"}),"Nhiệt độ và PM2.5 — tương quan không chứng minh nhân quả")
+            scatter_fig = px.scatter(
+                paired, x="temperature_c", y="pm", opacity=.24,
+                labels={"temperature_c":"Nhiệt độ · °C", "pm":"PM2.5 · µg/m³"},
+                render_mode="webgl" if len(paired) > 1000 else "svg",
+            )
+            scatter_fig.update_traces(marker=dict(size=5, color=GREEN),
+                                      hovertemplate="Nhiệt độ: %{x:.1f} °C"
+                                                    "<br>PM2.5: %{y:.2f} µg/m³<extra></extra>")
+            show(scatter_fig, "Nhiệt độ và PM2.5 · Mối tương quan")
+            st.caption("Biểu đồ cho thấy hai biến thay đổi cùng nhau như thế nào; không khẳng định nhiệt độ là nguyên nhân gây ô nhiễm.")
     st.subheader("Bảy features, một hợp đồng đầu vào")
     st.code("\n".join(f"{i+1}. {name}" for i,name in enumerate(FEATURES)),language=None)
     st.write("PM2.5 và nhiệt độ causal: chỉ điền tiến tối đa 2 giờ trong cùng segment. Rolling: trung bình PM2.5 raw từ t−23h đến t, tối thiểu 18 số đo hợp lệ. XGBoost nhận trực tiếp 7 features, không qua scaler.")
@@ -690,12 +705,13 @@ def insights():
             st.warning("Checkpoint không có tên features để xác minh thứ tự; không vẽ importance theo tên.")
         else:
             try:
-                importance = model.importance().sort_values("Importance")
-                show(px.bar(importance, x="Importance", y="Feature", orientation="h"),
-                     "Feature importance từ checkpoint")
+                importance = model.importance()
+                show(feature_importance_chart(importance),
+                     "Tầm quan trọng đặc trưng · XGBoost")
                 st.markdown(
-                    '<p class="ua-hint">Biểu đồ cho thấy đặc trưng nào được XGBoost chú ý nhiều '
-                    'khi dự báo; không có nghĩa chúng trực tiếp gây ra ô nhiễm.</p>',
+                    '<p class="ua-hint">Tỷ lệ thể hiện độ quan trọng tương đối của '
+                    'các đặc trưng trong mô hình XGBoost (không phải độ chính xác). '
+                    'Biểu đồ mô tả toàn bộ mô hình; SHAP bên dưới giải thích một dự báo cụ thể.</p>',
                     unsafe_allow_html=True,
                 )
             except Exception as exc:
@@ -852,14 +868,8 @@ def classification_insights():
                   "Count_XGB_Mapped": "XGBoost · hồi quy → ngưỡng"}
         column = st.selectbox("Confusion matrix · Test", CM_COLUMNS, format_func=labels.get)
         matrix = confusion_table(confusion, column)
-        fig = go.Figure(go.Heatmap(
-            z=matrix.to_numpy(), x=list(matrix.columns), y=list(matrix.index),
-            colorscale=[[0, "#F4F8EC"], [1, GREEN]], colorbar=dict(title="Số mẫu"),
-            hoverongaps=False, hovertemplate="Thật: %{y}<br>Dự đoán: %{x}<br>Số mẫu: %{z}<extra></extra>",
-        ))
-        fig.update_xaxes(title="Nhãn dự đoán")
-        fig.update_yaxes(autorange="reversed")
-        show(fig, "Confusion matrix từ artifact", "Nhãn thật")
+        fig = confusion_matrix_chart(matrix)
+        show(fig, "Ma trận nhầm lẫn · Tập Test", "Nhãn thật")
         editorial_table(matrix.rename_axis("Nhãn thật").reset_index())
         with st.expander("Phạm vi ma trận nhầm lẫn", expanded=False):
             st.write("Ma trận từ kết quả hiện có chỉ trình bày bốn nhãn được xuất. "

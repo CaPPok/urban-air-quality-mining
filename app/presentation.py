@@ -773,7 +773,10 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
     columns = [t for t in bars if (t.orientation or "v") != "h"]
     rows = [t for t in bars if (t.orientation or "v") == "h"]
     has_histogram = any(isinstance(t, go.Histogram) for t in fig.data)
-    legend_visible = len(fig.data) > 1 and any(t.showlegend is not False for t in fig.data)
+    legend_visible = (len(fig.data) > 1 and any(
+        t.showlegend is not False and isinstance(t, (go.Bar, go.Scatter, go.Scattergl))
+        for t in fig.data
+    ))
     count = max((len(t.x) for t in columns if t.x is not None), default=0)
     is_many_columns = count > 12
 
@@ -786,7 +789,8 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
                 try:
                     values = np.asarray(raw, dtype=float)
                     dense = len(values) > 12
-                    labels = [_bar_text(float(v), dense) for v in values]
+                    labels = (list(trace.text) if trace.text is not None
+                              else [_bar_text(float(v), dense) for v in values])
                     trace.update(text=labels, textposition="outside",
                                  textfont=dict(size=10 if dense else 12, color=INK),
                                  cliponaxis=False)
@@ -796,7 +800,7 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
         elif isinstance(trace, go.Histogram):
             # Histograms with 40+ computed bins would be unreadable with every bin labelled.
             trace.update(marker_color=picked)
-        elif isinstance(trace, go.Scatter):
+        elif isinstance(trace, (go.Scatter, go.Scattergl)):
             if "lines" in (trace.mode or ""):
                 trace.update(line_color=picked, line_width=2.25)
             if "markers" in (trace.mode or "") and (
@@ -811,7 +815,7 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
     tall_bars = bool(columns and count >= 5)
     fig.update_layout(
         template="plotly_white", title=None,
-        height=(405 if tall_bars else (380 if bars else 350)) if not is_map else 315,
+        height=(fig.layout.height or (405 if tall_bars else (380 if bars else 350))) if not is_map else 315,
         colorway=COLORS,
         margin=dict(l=18, r=66 if rows else 20,
                     t=85 if legend_visible else (46 if bars else 34),
@@ -849,8 +853,28 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
                 # Signed values must keep zero inside the plot.
                 fig.update_yaxes(range=[low * 1.15, high * 1.20], zeroline=True)
         elif has_histogram:
-            # Histogram y values are binned on the browser, not available in trace.y.
+            # Histograms with browser-computed bins have no numeric y trace.
             fig.update_yaxes(rangemode="tozero", zeroline=False)
+        elif all(isinstance(t, (go.Scatter, go.Scattergl)) for t in fig.data) and fig.data:
+            # Keep one clean y=0 reference for nonnegative time-series/scatter
+            # instead of Plotly's separate axis border below that reference.
+            observed = []
+            for trace in fig.data:
+                if trace.y is None:
+                    continue
+                try:
+                    vals = np.asarray(trace.y, dtype=float)
+                    observed.extend(vals[np.isfinite(vals)].tolist())
+                except (TypeError, ValueError):
+                    pass
+            if observed and min(observed) >= 0:
+                maximum = max(observed)
+                fig.update_yaxes(range=[0, maximum * 1.08 if maximum > 0 else 1],
+                                 autorange=False, zeroline=False)
+                fig.update_xaxes(showline=False, ticks="")
+                fig.add_shape(type="line", xref="paper", yref="y",
+                              x0=0, x1=1, y0=0, y1=0,
+                              line=dict(color="#C7D3CA", width=1), layer="above")
         if horizontal_extent is not None:
             low, high = horizontal_extent
             if low >= 0:
@@ -863,6 +887,95 @@ def show(fig: go.Figure, title: str | None = None, ytitle: str | None = None) ->
     if title:
         st.markdown(f'<div class="ua-chart-heading">{escape(title)}</div>', unsafe_allow_html=True)
     st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "responsive": True})
+
+
+def distribution_histogram_chart(values: pd.Series, bins: int = 28) -> go.Figure:
+    """Observed-PM2.5 histogram with readable counts for meaningful bins.
+
+    Bin frequencies are calculated explicitly so the Plotly renderer can place
+    text above bars; data and total frequencies are unchanged by the display.
+    """
+    sample = pd.to_numeric(values, errors="coerce").to_numpy(dtype=float)
+    sample = sample[np.isfinite(sample)]
+    fig = go.Figure()
+    if sample.size == 0:
+        return fig
+    counts, edges = np.histogram(sample, bins=bins)
+    centers = (edges[:-1] + edges[1:]) / 2
+    widths = np.diff(edges)
+    label_threshold = max(int(counts.max() * .075), 1)
+    fig.add_trace(go.Bar(
+        x=centers, y=counts, width=widths,
+        marker=dict(color=GREEN, line=dict(width=0)),
+        text=[f"{count:,}" if count >= label_threshold else ""
+              for count in counts],
+        textposition="outside", cliponaxis=False,
+        customdata=np.column_stack((edges[:-1], edges[1:])),
+        hovertemplate="PM2.5: %{customdata[0]:.1f}–%{customdata[1]:.1f} µg/m³"
+                      "<br>Số quan trắc: %{y:,}<extra></extra>",
+        showlegend=False,
+    ))
+    fig.update_layout(xaxis_title="PM2.5 · µg/m³", bargap=0)
+    return fig
+
+
+def feature_importance_chart(frame: pd.DataFrame) -> go.Figure:
+    """Normalized XGBoost checkpoint importances with clear Vietnamese labels.
+
+    Preserve checkpoint scores in the source DataFrame. The chart expresses
+    their relative shares (not forecast accuracy, causality, or SHAP effects).
+    """
+    if frame.empty:
+        return go.Figure()
+    ordered = frame.sort_values("Importance", ascending=True).copy()
+    raw = pd.to_numeric(ordered["Importance"], errors="coerce").to_numpy(float)
+    total = float(np.nansum(raw))
+    if not np.isfinite(raw).all() or np.any(raw < 0) or total <= 0:
+        raise ValueError("Feature importance không hợp lệ hoặc tổng bằng 0.")
+    shares = raw / total * 100
+    labels = [SHAP_LABELS.get(name, name) for name in ordered["Feature"]]
+    fig = go.Figure(go.Bar(
+        x=shares, y=labels, orientation="h",
+        text=[f"{value:.1f}%" for value in shares],
+        textposition="outside", cliponaxis=False,
+        customdata=np.asarray(list(zip(ordered["Feature"].astype(str), raw)), dtype=object),
+        hovertemplate="%{customdata[0]}<br>Tầm quan trọng: %{x:.2f}%"
+                      "<br>Giá trị từ checkpoint: %{customdata[1]:.4f}<extra></extra>",
+        marker_color=GREEN, showlegend=False,
+    ))
+    fig.update_layout(xaxis_title="Tầm quan trọng tương đối (%)",
+                      margin=dict(l=18, r=105, t=30, b=55))
+    fig.update_xaxes(ticksuffix="%")
+    return fig
+
+
+def confusion_matrix_chart(matrix: pd.DataFrame) -> go.Figure:
+    """Show integer count in each real confusion-matrix cell, with contrast."""
+    data = matrix.to_numpy(dtype=float)
+    if not np.isfinite(data).all() or (data < 0).any():
+        raise ValueError("Ma trận nhầm lẫn chứa số mẫu không hợp lệ.")
+    maximum = float(data.max()) if data.size else 0
+    plot_maximum = max(maximum, 1)
+    xs, ys = list(matrix.columns), list(matrix.index)
+    fig = go.Figure(go.Heatmap(
+        z=data, x=xs, y=ys,
+        colorscale=[[0, "#F4F8EC"], [1, GREEN]], zmin=0, zmax=plot_maximum,
+        colorbar=dict(title="Số mẫu"), xgap=2, ygap=2,
+        hoverongaps=False,
+        hovertemplate="Thật: %{y}<br>Dự đoán: %{x}<br>Số mẫu: %{z:,.0f}<extra></extra>",
+    ))
+    for row, y in enumerate(ys):
+        for col, x in enumerate(xs):
+            val = data[row, col]
+            fig.add_annotation(
+                x=x, y=y, text=f"{val:,.0f}", showarrow=False,
+                font=dict(size=13, color="#FFFFFF" if val / plot_maximum > .55
+                          else "#20352B"),
+            )
+    fig.update_xaxes(title="Nhãn dự đoán", tickangle=0)
+    fig.update_yaxes(autorange="reversed")
+    fig.update_layout(height=max(360, 60 * len(ys) + 130))
+    return fig
 
 
 SHAP_LABELS = {
@@ -925,7 +1038,7 @@ def series_chart(frame: pd.DataFrame, columns: dict[str, str]) -> go.Figure:
     return fig
 
 
-def temporal_heatmap_chart(table: pd.DataFrame) -> go.Figure:
+def temporal_heatmap_chart(table: pd.DataFrame, annotate: bool = False) -> go.Figure:
     """Gray missing cells stay distinct from measured zero; no gap filling."""
     import numpy as np
     labels = np.array([["Thiếu dữ liệu" if pd.isna(value) else f"{value:.2f} µg/m³"
@@ -942,6 +1055,22 @@ def temporal_heatmap_chart(table: pd.DataFrame) -> go.Figure:
         colorbar=dict(title="µg/m³"), hoverongaps=False,
         hovertemplate="Ngày %{y} · %{x}:00<br>PM2.5 %{z:.2f} µg/m³<extra></extra>",
     ))
+    if annotate and table.shape[0] <= 14:
+        # An annotation per cell is useful for short windows only; longer
+        # months would bury the actual heatmap under hundreds of numbers.
+        valid_values = table.to_numpy(dtype=float)
+        upper = float(np.nanmax(valid_values)) if np.isfinite(valid_values).any() else 0
+        for row, day in enumerate(table.index):
+            for col, hour in enumerate(table.columns):
+                value = valid_values[row, col]
+                if not np.isfinite(value):
+                    continue
+                fig.add_annotation(
+                    x=hour, y=day, text=str(round(float(value))), showarrow=False,
+                    font=dict(size=10, color="#FFFFFF" if upper > 0 and value / upper > .64
+                              else "#1B3A2A"),
+                )
     fig.update_xaxes(title="Giờ Việt Nam · UTC+7", tickmode="linear", dtick=1)
     fig.update_yaxes(type="category", autorange="reversed")
+    fig.update_layout(height=max(350, min(680, 115 + 25 * len(table.index))))
     return fig

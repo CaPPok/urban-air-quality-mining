@@ -2,7 +2,9 @@
 
 > **Bài tập lớn môn Khai phá dữ liệu (CO3029)** · Dự báo PM2.5 giờ kế tiếp và phân loại mức ô nhiễm
 
-Dự án sử dụng dữ liệu quan trắc lịch sử từ **OpenAQ** để khám phá chất lượng không khí, huấn luyện các mô hình dự báo PM2.5 tại **t+1** và xây dựng dashboard **Streamlit** với XGBoost, LSTM, AQI PM2.5 ước tính và khuyến nghị sức khỏe.
+Dự án sử dụng dữ liệu quan trắc lịch sử từ **OpenAQ** để khám phá chất lượng không khí, huấn luyện các mô hình dự báo PM2.5 tại **t+1** và xây dựng dashboard **Streamlit** với XGBoost, LSTM, AQI PM2.5 ước tính và khuyến nghị sức khỏe. 
+
+Xem chi tiết web demo tại: [https://urban-air-quality-mining-261.streamlit.app/](https://urban-air-quality-mining-261.streamlit.app/)
 
 ## 1. Chạy Web demo
 
